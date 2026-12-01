@@ -79,7 +79,9 @@ var Narrowings = []Narrowing{
 			"that never names it only through an interface the program declares with a method of that name, a " +
 			"lookup by name or a template, or a selection that now resolves elsewhere through embedding, and each " +
 			"binds it; reflection or template text the analysis can't read binds the whole method set of the types " +
-			"that can reach it, or of every type when that can't be told",
+			"that can reach it, or of every type when that can't be told. A lookup of a field by name binds nothing " +
+			"more: it runs no code, and the type it reads binds through the code that made the value, unless only " +
+			"setup made it",
 	},
 	{
 		Name: NarrowMethodSets, OffAt: 5,

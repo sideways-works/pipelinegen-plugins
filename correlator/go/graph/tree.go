@@ -3,6 +3,7 @@
 package graph
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -162,6 +163,12 @@ type Package struct {
 	// when a test file or a broken package gives a reason; a reason in non-test
 	// code leaves them alone.
 	TestWhole string
+	// WholeOff says why its own declarations are bound as a whole while
+	// interface-methods is off: a lookup of a field by name in its non-test
+	// code. A field read runs no code, and the declaration of the type it
+	// reads binds through the code that made the value, so with the
+	// narrowing on nothing more binds.
+	WholeOff string
 	// TestWholeOff says why its test files' declarations are bound as a
 	// whole while interface-methods is off: a lookup by name in a test
 	// file, which the per-site rule reads while it is on.
@@ -787,19 +794,8 @@ func (t *Tree) addFile(p *packages.Package, f *ast.File, pi *Package, fset *toke
 		pi.Pulls = append(pi.Pulls, pullsOf(f)...)
 	}
 
-	switch why := wholeReason(f, p.TypesInfo); {
-	case why == "":
-	case !test && pi.Whole == "":
-		pi.Whole = why
-	case test && strings.HasPrefix(why, "reflection by name"):
-		// a test file's reflection by name follows the per-site rule while
-		// interface-methods is on
-		if pi.TestWholeOff == "" {
-			pi.TestWholeOff = why
-		}
-	case test && pi.TestWhole == "":
-		pi.TestWhole = why
-	}
+	why, fields := wholeReason(f, p.TypesInfo)
+	pi.noteWhole(why, fields, test)
 
 	out := make([]*Decl, 0, len(ds))
 
@@ -903,24 +899,44 @@ func (t *Tree) excluded(o Options) error {
 	return nil
 }
 
+// noteWhole keeps the first reason a file of the package gives for binding
+// its declarations, or its test files', as a whole.
+func (pi *Package) noteWhole(why, fields string, test bool) {
+	switch {
+	case why == "" && fields == "":
+	case why == "" && !test:
+		pi.WholeOff = cmp.Or(pi.WholeOff, fields)
+	case why == "":
+		pi.TestWholeOff = cmp.Or(pi.TestWholeOff, fields)
+	case !test:
+		pi.Whole = cmp.Or(pi.Whole, why)
+	case strings.HasPrefix(why, "reflection by name"):
+		// a test file's reflection by name follows the per-site rule while
+		// interface-methods is on
+		pi.TestWholeOff = cmp.Or(pi.TestWholeOff, why)
+	default:
+		pi.TestWhole = cmp.Or(pi.TestWhole, why)
+	}
+}
+
 // wholeReason says why a file's package can't be bound by declaration: what
-// the analysis can't follow.
-func wholeReason(f *ast.File, info *types.Info) string {
+// the analysis can't follow. fields says it looks a field up by name, which
+// binds the package whole only while interface-methods is off; the scan
+// goes on past it, so a reason later in the file still makes it whole.
+func wholeReason(f *ast.File, info *types.Info) (why, fields string) {
 	for _, im := range f.Imports {
 		if im.Path.Value == `"C"` {
-			return "cgo"
+			return "cgo", ""
 		}
 	}
 
 	for _, g := range f.Comments {
 		for _, c := range g.List {
 			if strings.HasPrefix(c.Text, "//go:linkname") {
-				return "go:linkname"
+				return "go:linkname", ""
 			}
 		}
 	}
-
-	why := ""
 
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -929,10 +945,17 @@ func wholeReason(f *ast.File, info *types.Info) string {
 				why = "a function without a body (" + n.Name.Name + ")"
 			}
 		case *ast.SelectorExpr:
+			o := info.Uses[n.Sel]
+			if o == nil || o.Pkg() == nil || o.Pkg().Path() != reflectPkg {
+				break
+			}
+
 			switch n.Sel.Name {
-			case methodByName, "FieldByName", "FieldByNameFunc":
-				if o := info.Uses[n.Sel]; o != nil && o.Pkg() != nil && o.Pkg().Path() == reflectPkg {
-					why = "reflection by name (" + n.Sel.Name + ")"
+			case methodByName:
+				why = "reflection by name (" + n.Sel.Name + ")"
+			case "FieldByName", "FieldByNameFunc":
+				if fields == "" {
+					fields = "reflection by name (" + n.Sel.Name + ")"
 				}
 			}
 		}
@@ -940,7 +963,7 @@ func wholeReason(f *ast.File, info *types.Info) string {
 		return why == ""
 	})
 
-	return why
+	return why, fields
 }
 
 func relPath(root, p string) string {

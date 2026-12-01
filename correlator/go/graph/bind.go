@@ -328,7 +328,7 @@ func (t *Tree) bindWhole(b binding, dir string, tests bool) {
 	p := t.pkgs[dir]
 
 	var ds []int32
-	if p.Whole != "" {
+	if p.Whole != "" || (p.WholeOff != "" && !b.opts.ifaceMethods) {
 		ds = p.Decls
 	}
 

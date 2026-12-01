@@ -237,11 +237,7 @@ func (l *linker) pkg(p *Package) {
 		l.add(Link{From: from, To: string(id), Kind: KindBind})
 	}
 
-	if p.Whole != "" {
-		// every unit go-sbom lists for the package's own code, as a whole
-		// group binds
-		l.whole(group, p.Decls)
-	}
+	l.ownWhole(group, p)
 
 	// a file the build leaves out: no recording sees its declarations, so
 	// it binds every slice that links the package, or, a test file, every
@@ -296,6 +292,18 @@ func (l *linker) testWhole(p *Package) {
 		// while interface-methods, whose per-site rule reads a test file's
 		// lookup by name, is off
 		l.whole(TestNode(p.Dir), p.TestDecls, NarrowInterfaceMethods)
+	}
+}
+
+// ownWhole binds every unit go-sbom lists for the package's own code, as a
+// whole group binds, when it is whole, or when it looks a field up by name
+// while interface-methods is off.
+func (l *linker) ownWhole(group string, p *Package) {
+	switch {
+	case p.Whole != "":
+		l.whole(group, p.Decls)
+	case p.WholeOff != "":
+		l.whole(group, p.Decls, NarrowInterfaceMethods)
 	}
 }
 
