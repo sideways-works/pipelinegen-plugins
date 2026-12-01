@@ -73,7 +73,10 @@ with each purpose's ssh key, a store plugin's writing key, and, for the
 plan alone, the plans bucket's key. Every one but the read purpose's is
 declared `writes: true`, so only a trusted build on a trusted worker opens
 it. No step that runs the commit's code holds one, and a suite secret
-naming one is refused.
+naming one is refused. A job one of whose steps or hooks holds a secret
+that writes runs only on a trusted worker, whatever its `needs`: every job
+the runner writes but `ci-build` does, the suites' batches too, as their
+end is a hook of theirs.
 
 Triggers follow the run's: a branch is a `git` trigger named `push`, and a
 continuous run adds `mode: continuous`; a timer is a `cron` trigger named
