@@ -129,8 +129,9 @@ func TestPiperunValidatesTheFile(t *testing.T) {
 	}
 }
 
-// A suite's job carries the suite's name, fans out to one matrix value per batch (the suite's
-// parallel, else 4, and no matrix for one), and its step reads the suite and the batch count.
+// A suite's batches are a matrix of its parallel batches (4 unless set, no matrix for one) whose step
+// ends running the CI program on the batch pipelinegen dealt it, and the suite's last job, named after
+// the suite, waits for the batches however they ended.
 func TestEverySuiteRunsInItsBatches(t *testing.T) {
 	s, set := fixture(t)
 	f, _ := generated(t, s, set)
@@ -144,9 +145,9 @@ func TestEverySuiteRunsInItsBatches(t *testing.T) {
 		p := f.Pipelines[r.Name]
 
 		for _, rs := range r.Suites {
-			job, ok := p.Jobs[rs.Suite]
+			job, ok := p.Jobs[rs.Suite+batchesSuffix]
 			if !ok {
-				t.Errorf("%s: no job %s", r.Name, rs.Suite)
+				t.Errorf("%s: no job %s%s", r.Name, rs.Suite, batchesSuffix)
 
 				continue
 			}
@@ -163,19 +164,34 @@ func TestEverySuiteRunsInItsBatches(t *testing.T) {
 			}
 
 			st := job.Steps[len(job.Steps)-1]
-			if st.Env[envSuite] != rs.Suite || st.Env[envBatches] != strconv.Itoa(n) {
-				t.Errorf("%s/%s: env %v", r.Name, rs.Suite, st.Env)
+
+			last := strings.Split(strings.TrimSpace(st.Shell), "\n")
+			if got := last[len(last)-1]; got != "./ci-bin/ci batch "+rs.Suite+" /ci" {
+				t.Errorf("%s/%s: the step's last line is %q", r.Name, rs.Suite, got)
 			}
 
-			if !strings.Contains(st.Shell, `--of "$BATCHES" --index "${PIPERUN_MATRIX_BATCH:-1}"`) {
-				t.Errorf("%s/%s: the step doesn't run its share: %s", r.Name, rs.Suite, st.Shell)
+			if !slices.Equal(st.Tools, []string{toolPipelinegen}) || strings.Contains(st.Shell, "--of") || strings.Contains(st.Shell, "/ci/source") {
+				t.Errorf("%s/%s: tools %v, shell %s", r.Name, rs.Suite, st.Tools, st.Shell)
+			}
+
+			if !strings.Contains(st.Shell, "cp /piperun/tools/pipelinegen /ci/tools/pipelinegen\n") || st.Caches[cacheImage+st.Image] != "/ci/cache" {
+				t.Errorf("%s/%s: the task directory isn't laid out: caches %v, shell %s", r.Name, rs.Suite, st.Caches, st.Shell)
+			}
+
+			end, ok := p.Jobs[rs.Suite]
+			if !ok || !slices.Contains(end.After, After{Job: rs.Suite + batchesSuffix, When: whenEnded}) {
+				t.Errorf("%s/%s: the suite's last job waits for %+v", r.Name, rs.Suite, end.After)
+			}
+
+			if run := end.Steps[len(end.Steps)-1].Run; !slices.Equal(run[:3], []string{tools + toolPipelinegen, "report", "suite"}) {
+				t.Errorf("%s/%s: the suite's last job runs %v", r.Name, rs.Suite, run)
 			}
 		}
 	}
 }
 
-// The program is built by ci-build alone, in Bazel's cache, and reaches the suites as ci-build's
-// output; a suite's job waits for ci-build and its step mounts no tool and calls no Bazel.
+// The program is built by ci-build alone, in Bazel's cache, and reaches the batches as ci-build's
+// output; a batch waits for ci-build and the plan, and its step mounts no Bazel.
 func TestBatchesRunTheProgramBuiltOnce(t *testing.T) {
 	s, set := fixture(t)
 	f, _ := generated(t, s, set)
@@ -185,11 +201,7 @@ func TestBatchesRunTheProgramBuiltOnce(t *testing.T) {
 	}
 
 	for pname, p := range f.Pipelines {
-		build, ok := p.Jobs[jobBuild]
-		if !ok {
-			t.Fatalf("%s: no %s", pname, jobBuild)
-		}
-
+		build := p.Jobs[jobBuild]
 		built := false
 
 		for _, st := range build.Steps {
@@ -203,24 +215,150 @@ func TestBatchesRunTheProgramBuiltOnce(t *testing.T) {
 		}
 
 		for jname, job := range p.Jobs {
-			if jname == jobBuild {
+			for _, st := range append(slices.Clone(job.Steps), hooksOf(job)...) {
+				if _, ok := st.Caches[cacheBazel]; ok && jname != jobBuild {
+					t.Errorf("%s/%s mounts Bazel's cache", pname, jname)
+				}
+			}
+
+			if !strings.HasSuffix(jname, batchesSuffix) {
 				continue
 			}
 
-			if !slices.Contains(job.After, jobBuild) || job.Inputs[dirProgram].Artifact != jobBuild+"/"+outProgram {
+			if !slices.Equal(job.After, []After{{Job: jobPlan}, {Job: jobBuild}}) || job.Inputs[dirProgram].Artifact != jobBuild+"/"+outProgram {
 				t.Errorf("%s/%s: after %v, inputs %v", pname, jname, job.After, job.Inputs)
 			}
 
-			for _, st := range job.Steps {
-				if _, ok := st.Caches[cacheBazel]; ok || len(st.Tools) > 0 || strings.Contains(st.Shell, "bazel") {
-					t.Errorf("%s/%s runs Bazel: %+v", pname, jname, st)
+			if strings.Contains(job.Steps[1].Shell, "bazel") {
+				t.Errorf("%s/%s runs Bazel", pname, jname)
+			}
+		}
+	}
+}
+
+func hooksOf(j Job) []Step {
+	if j.Hooks == nil {
+		return nil
+	}
+
+	return j.Hooks.Always
+}
+
+// A run that hands commits on starts a suite's jobs only when its plan handed this one on; every run
+// starts a suite's batches only when the plan dealt the suite something.
+func TestTheSuitesFollowThePlansGates(t *testing.T) {
+	s, set := fixture(t)
+	f, _ := generated(t, s, set)
+
+	main, nightly := f.Pipelines["main"], f.Pipelines["nightly"]
+
+	if v := main.Jobs[jobPlan].Steps[1].Values["handoff"]; v.Path != handoffDir+"/gate.json" || !slices.Contains(main.Jobs[jobPlan].Steps[1].Run, "--gate") {
+		t.Errorf("main's plan hands nothing on: %+v", main.Jobs[jobPlan].Steps[1])
+	}
+
+	if _, ok := nightly.Jobs[jobPlan].Steps[1].Values["handoff"]; ok || slices.Contains(nightly.Jobs[jobPlan].Steps[1].Run, "--gate") {
+		t.Error("a timer's plan hands on")
+	}
+
+	if got := main.Jobs["go"].If; got != "values.plan.handoff.length > 0" {
+		t.Errorf("main's go if %q", got)
+	}
+
+	if got := nightly.Jobs["go"].If; got != "" {
+		t.Errorf("nightly's go if %q", got)
+	}
+
+	for _, p := range []Pipeline{main, nightly} {
+		for n, j := range p.Jobs {
+			if suite, ok := strings.CutSuffix(n, batchesSuffix); ok && j.If != "values.plan."+gateValue(suite)+".length > 0" {
+				t.Errorf("%s if %q", n, j.If)
+			}
+		}
+	}
+
+	deals := 0
+
+	for _, st := range main.Jobs[jobPlan].Steps[2:] {
+		deals++
+
+		if !strings.Contains(st.Shell, "handoff/gate.json") || !strings.Contains(st.Shell, " batches --run main ") {
+			t.Errorf("deal: %s", st.Shell)
+		}
+	}
+
+	if deals != 3 {
+		t.Errorf("main deals %d suites", deals)
+	}
+}
+
+// A step that holds a secret which writes is one of pipelinegen's own: it runs in the planner's image
+// and calls pipelinegen alone, never the CI program or a file of the checkout.
+func TestOnlyPipelinegensStepsHoldAWritingSecret(t *testing.T) {
+	s, set := fixture(t)
+	s.SSHKeys = map[string]string{"read": "ssh_read", "store": "ssh_store"}
+	s.Store = &plugin.SpecStore{Plugin: "s3", Write: plugin.SpecKey{AccessKeyID: "store_id", SecretAccessKey: "store_secret"}}
+	s.Plans = &plugin.SpecPlans{AccessKeyID: "plans_id", SecretAccessKey: "plans_secret"}
+
+	f, _ := generated(t, s, set)
+
+	for _, v := range []string{"github_store", "github_report", "ssh_store", "store_id", "plans_secret"} {
+		if !f.Secrets[v].Writes {
+			t.Errorf("%s doesn't write", v)
+		}
+	}
+
+	for _, v := range []string{"github_read", "ssh_read", "web_test_key"} {
+		if f.Secrets[v].Writes {
+			t.Errorf("%s writes", v)
+		}
+	}
+
+	for pname, p := range f.Pipelines {
+		for jname, j := range p.Jobs {
+			for _, st := range append(slices.Clone(j.Steps), hooksOf(j)...) {
+				writes := false
+
+				for _, v := range st.Secrets {
+					writes = writes || f.Secrets[v].Writes
 				}
 
-				if st.Uses == "" && !strings.HasPrefix(st.Shell, "./ci-bin/ci batch ") {
-					t.Errorf("%s/%s doesn't run the program: %s", pname, jname, st.Shell)
+				if !writes {
+					continue
+				}
+
+				own := st.Image == set.Planner.Image && slices.Equal(st.Tools[:1], []string{toolPipelinegen})
+				if len(st.Run) > 0 {
+					own = own && st.Run[0] == tools+toolPipelinegen && st.Trust == trustPinned
+				}
+
+				if !own || strings.Contains(st.Shell, "./") || strings.Contains(st.Shell, "ci-bin") {
+					t.Errorf("%s/%s: a step that isn't pipelinegen's holds %v", pname, jname, st.Secrets)
 				}
 			}
 		}
+	}
+
+	plan := f.Pipelines["main"].Jobs[jobPlan].Steps[1]
+	if plan.Secrets[plugin.EnvPlansAccessKeyID] != "plans_id" || plan.Secrets[plugin.EnvStoreAccessKeyID] != "store_id" {
+		t.Errorf("plan's secrets %v", plan.Secrets)
+	}
+
+	end := f.Pipelines["main"].Jobs["go"].Steps[1]
+	if _, ok := end.Secrets[plugin.EnvPlansAccessKeyID]; ok || end.Secrets["PIPELINEGEN_SSH_KEY_STORE"] != "ssh_store" {
+		t.Errorf("the end's secrets %v", end.Secrets)
+	}
+
+	batch := f.Pipelines["main"].Jobs["web"+batchesSuffix].Steps[1]
+	if len(batch.Secrets) != 1 || batch.Secrets["API_KEY"] != "web_test_key" {
+		t.Errorf("web's batch holds %v", batch.Secrets)
+	}
+
+	// one token for every purpose is GITHUB_TOKEN, which writes
+	s.GitHub.Tokens = nil
+	f, _ = generated(t, s, set)
+
+	if got := f.Pipelines["main"].Jobs["go"].Steps[1].Secrets[envOneToken]; got != "github_store" || !f.Secrets[got].Writes {
+		t.Errorf("one token: %v", f.Pipelines["main"].Jobs["go"].Steps[1].Secrets)
 	}
 }
 
@@ -240,7 +378,7 @@ func TestASuiteNestsAndOpensItsDevicesWithoutPrivilege(t *testing.T) {
 		nested  bool
 		devices []string
 	}{"go": {}, "web": {nested: true}, "sandboxes": {nested: true, devices: []string{"/dev/kvm"}}} {
-		st := main.Jobs[suite].Steps[1]
+		st := main.Jobs[suite+batchesSuffix].Steps[1]
 		if st.Nested != want.nested || !slices.Equal(st.Devices, want.devices) {
 			t.Errorf("%s: nested %v, devices %v", suite, st.Nested, st.Devices)
 		}
@@ -272,32 +410,35 @@ func TestEveryJobStartsOnItsRunsTriggerWithATimeLimit(t *testing.T) {
 		t.Fatalf("main trigger %+v", c)
 	}
 
-	if got := f.Pipelines["main"].Jobs["go"].Steps[1].Env["BAZELISK_HOME"]; got != "/ci/cache/bazelisk" {
-		t.Fatalf("go's BAZELISK_HOME %q: {cache} is the batch's cache", got)
-	}
+	main := f.Pipelines["main"]
 
-	if got := f.Pipelines["main"].Jobs["sandboxes"].Timeout; got != "4h" {
-		t.Fatalf("sandboxes timeout %q", got)
-	}
-
-	if got := f.Pipelines["main"].Jobs["web"].Timeout; got != "45m" {
-		t.Fatalf("web timeout %q", got)
-	}
-}
-
-// No step the runner writes holds a secret that writes: every one runs the commit's code.
-func TestNoStepHoldsAWritingSecret(t *testing.T) {
-	s, set := fixture(t)
-	f, _ := generated(t, s, set)
-
-	for n, sec := range f.Secrets {
-		if sec.Writes || sec.Key != n || sec.From != "sealed" {
-			t.Errorf("secret %s: %+v", n, sec)
+	for job, want := range map[string]string{"sandboxes" + batchesSuffix: "260m", "web" + batchesSuffix: "65m", "go": "20m", jobPlan: "80m", jobBuild: "1h"} {
+		if got := main.Jobs[job].Timeout; got != want {
+			t.Errorf("%s timeout %q, want %q", job, got, want)
 		}
 	}
 
-	if got := f.Pipelines["main"].Jobs["web"].Steps[1].Secrets; got["API_KEY"] != "web_test_key" || len(got) != 1 {
-		t.Errorf("web's secrets %v", got)
+	if got := main.Jobs["go"+batchesSuffix].Steps[1].Env["BAZELISK_HOME"]; got != "/ci/cache/bazelisk" {
+		t.Fatalf("go's BAZELISK_HOME %q: {cache} is the batch's cache", got)
+	}
+}
+
+// The fragment's job after the suites waits for their last jobs, the ones named after them.
+func TestAJobAfterASuiteWaitsForItsEnd(t *testing.T) {
+	s, set := fixture(t)
+	_, text := generated(t, s, set)
+
+	var got File
+	if err := yaml.Unmarshal(text, &got); err != nil {
+		t.Fatal(err)
+	}
+
+	main := got.Pipelines["main"]
+
+	for _, a := range main.Jobs["deploy"].After {
+		if end := main.Jobs[a.Job]; len(end.Steps) < 2 || !slices.Contains(end.Steps[1].Run, "suite") {
+			t.Errorf("deploy waits for %s, which isn't a suite's end", a.Job)
+		}
 	}
 }
 
@@ -313,18 +454,38 @@ func TestWhatPiperunCantRunIsRefusedByName(t *testing.T) {
 		},
 		"a prepare in another image": func(s *plugin.Spec, _ *Settings) { s.Suites[2].Steps.PrepareImage = "golang" },
 		"more batches than a matrix": func(s *plugin.Spec, _ *Settings) { s.Suites[0].Parallel = maxMatrix + 1 },
-		"a param the runner sets":    func(s *plugin.Spec, _ *Settings) { s.Runs[0].Suites[0].Params = map[string]string{envBatches: "9"} },
-		"no time limit":              func(s *plugin.Spec, _ *Settings) { s.Runs[0].Suites[0].Minutes = 0 },
-		"no bazelisk":                func(s *plugin.Spec, _ *Settings) { s.Tools = s.Tools[:1] },
+		"a param of pipelinegen's": func(s *plugin.Spec, _ *Settings) {
+			s.Runs[0].Suites[0].Params = map[string]string{envBatch: "9"}
+		},
+		"no time limit": func(s *plugin.Spec, _ *Settings) { s.Runs[0].Suites[0].Minutes = 0 },
+		"no bazelisk":   func(s *plugin.Spec, _ *Settings) { s.Tools = s.Tools[:1] },
 		"bazelisk by sums alone": func(s *plugin.Spec, _ *Settings) {
 			s.Tools[1].SHA256, s.Tools[1].Sums = "", strings.Repeat("a", 64)
 		},
+		"pipelinegen by sums alone": func(s *plugin.Spec, _ *Settings) {
+			s.Tools[0].SHA256, s.Tools[0].Sums = "", strings.Repeat("a", 64)
+		},
+		"pipelinegen by commit": func(s *plugin.Spec, _ *Settings) {
+			s.Tools[0].Version, s.Tools[0].SHA256, s.Tools[0].Commit = "", "", strings.Repeat("a", 40)
+		},
+		"no pipelinegen":        func(s *plugin.Spec, _ *Settings) { s.Tools = s.Tools[1:] },
 		"a device for no suite": func(_ *plugin.Spec, set *Settings) { set.Devices = map[string][]string{"rust": {"/dev/kvm"}} },
 		"a suite named as the trigger": func(s *plugin.Spec, _ *Settings) {
 			s.Suites[0].Name, s.Runs[0].Suites[0].Suite, s.Runs[1].Suites[0].Suite = "push", "push", "push"
 		},
+		"a suite named as the plan": func(s *plugin.Spec, _ *Settings) {
+			s.Suites[0].Name, s.Runs[0].Suites[0].Suite, s.Runs[1].Suites[0].Suite = jobPlan, jobPlan, jobPlan
+		},
+		"two suites of one gate value": func(s *plugin.Spec, _ *Settings) {
+			s.Suites = append(s.Suites, s.Suites[0], s.Suites[0])
+			s.Suites[3].Name, s.Suites[4].Name = "a-b", "a_b"
+			s.Runs[0].Suites = append(s.Runs[0].Suites, plugin.SpecRunSuite{Suite: "a-b", Minutes: 5}, plugin.SpecRunSuite{Suite: "a_b", Minutes: 5})
+		},
 		"prepare and batch secrets apart": func(s *plugin.Spec, _ *Settings) {
 			s.Runs[0].Suites[2].Secrets.Prepare = map[string]string{"API_KEY": "other"}
+		},
+		"a batch secret that writes": func(s *plugin.Spec, _ *Settings) {
+			s.Runs[0].Suites[2].Secrets.Batch = map[string]string{"TOKEN": "github_store"}
 		},
 	} {
 		s, set := fixture(t)
@@ -350,6 +511,11 @@ func TestTheConfigsPinOfBazeliskWins(t *testing.T) {
 	if got := f.Tools[toolBazelisk]; got != want {
 		t.Fatalf("tool %+v", got)
 	}
+
+	want = Tool{URL: "https://github.com/sideways-works/pipelinegen/releases/download/v0.12.0/pipelinegen-linux-amd64", SHA256: s.Tools[0].SHA256}
+	if got := f.Tools[toolPipelinegen]; got != want {
+		t.Fatalf("pipelinegen %+v", got)
+	}
 }
 
 func TestTheConfigIsReadStrictly(t *testing.T) {
@@ -367,7 +533,8 @@ func TestTheConfigIsReadStrictly(t *testing.T) {
 
 	for name, change := range map[string]func(map[string]any){
 		"an unknown key":     func(c map[string]any) { c["tags"] = []any{"x"} },
-		"a key gone":         func(c map[string]any) { c["planner"] = map[string]any{"image": "g"} },
+		"a key gone":         func(c map[string]any) { c["pipelinegen"] = map[string]any{"version": "v1"} },
+		"a planner's image":  func(c map[string]any) { c["planner"] = map[string]any{"image": "h"} },
 		"no remote":          func(c map[string]any) { delete(c, "resource") },
 		"no program":         func(c map[string]any) { delete(c, "program") },
 		"a program's image":  func(c map[string]any) { c["program"] = map[string]any{"target": "//ci", "image": "h"} },
@@ -408,7 +575,7 @@ func TestTheIncludeMergesIn(t *testing.T) {
 	}
 
 	deploy, ok := got.Pipelines["main"].Jobs["deploy"]
-	if !ok || !slices.Equal(deploy.After, []string{"go", "web"}) || !got.Secrets["deploy_hook"].Writes {
+	if !ok || !slices.Equal(deploy.After, []After{{Job: "go"}, {Job: "web"}}) || !got.Secrets["deploy_hook"].Writes {
 		t.Fatalf("the fragment's deploy job and secret: %+v, %+v", deploy, got.Secrets)
 	}
 
@@ -438,7 +605,7 @@ func TestAnIncludeThatDisagreesIsRefused(t *testing.T) {
 		}
 	}
 
-	if _, err := Text(f, []byte("pipelines:\n  main:\n    jobs:\n      go: {timeout: 30m}\n")); err != nil {
+	if _, err := Text(f, []byte("pipelines:\n  main:\n    jobs:\n      go: {timeout: 20m}\n")); err != nil {
 		t.Errorf("a key both set alike: %v", err)
 	}
 }

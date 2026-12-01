@@ -1,6 +1,7 @@
 // Package generate writes piperun's piperun.yaml, format 2, for a pipelinegen config: one pipeline per
-// run, whose ci-build job builds the repository's CI program once and whose job per suite runs that
-// program in as many batches as the suite's parallel.
+// run, in which pipelinegen plans the commit and deals each suite's selected slices into batches,
+// ci-build builds the repository's CI program once, each suite's batches run that program in a matrix,
+// and each suite's last job reports the suite's end.
 package generate
 
 import (
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,16 +20,23 @@ import (
 // ErrSpec is a config this runner can't run on piperun.
 var ErrSpec = errors.New("piperun-runner")
 
-// The job that builds the CI program, its output and the directory the output is in, which every
-// suite's job takes as its input of the same name.
+// The jobs every pipeline has, and the suffix of a suite's batches; a suite's last job is the suite's
+// own name.
 const (
-	jobBuild   = "ci-build"
+	jobPlan       = "plan"
+	jobBuild      = "ci-build"
+	batchesSuffix = "-batches"
+)
+
+// The job that builds the CI program, its output and the directory the output is in, which every
+// suite's batches take as their input of the same name.
+const (
 	outProgram = "ci"
 	dirProgram = "ci-bin"
 	program    = "./" + dirProgram + "/" + outProgram
 )
 
-// The program's task directory in a step, and its cache inside it: a cache per image for the
+// The program's task directory in a batch's step, and its cache inside it: a cache per image for the
 // batches, Bazel's own for ci-build alone. Each stays on the worker that filled it rather than going
 // to the blob store, as build caches are large and cheap to fill again where they are missing.
 const (
@@ -35,6 +44,24 @@ const (
 	cacheDir   = taskDir + "/cache"
 	cacheBazel = "ci-bazel"
 	cacheImage = "ci-"
+)
+
+// The plan's cache, shared by the planning builds of the repository.
+const (
+	planCache = "planner"
+	planPath  = "/cache"
+)
+
+// Where pipelinegen's steps keep their files in the work directory: the plan's hand-off gate, each
+// suite's dealing (its gate and its batches, the plan job's output of the suite's name, which the
+// suite's jobs take as the input dealtInput), the suites' trees, and a batch's result for its end.
+const (
+	ownDir     = ".pipelinegen"
+	handoffDir = ownDir + "/handoff"
+	dealtDir   = ownDir + "/dealt"
+	treeDir    = ownDir + "/tree"
+	dealtInput = "pipelinegen"
+	batchDir   = ownDir + "/batch"
 )
 
 // The batches: a suite runs in as many as its parallel, four when it gives none; piperun runs a
@@ -45,58 +72,82 @@ const (
 	maxMatrix       = 64
 )
 
-// The environment of a batch's step: its suite and how many batches the suite has.
+// Limits in minutes for a spec that leaves them out, as the Concourse runner's.
 const (
-	envSuite   = "SUITE"
-	envBatches = "BATCHES"
+	defaultPlanMinutes = 60
+	defaultStepMinutes = 20
 )
 
 const (
-	toolBazelisk = "bazelisk"
-	bazeliskRepo = "bazelbuild/bazelisk"
+	toolPipelinegen = plugin.ToolPipelinegen
+	toolBazelisk    = plugin.ToolBazelisk
+	tools           = "/piperun/tools/"
+	pipelinegenRepo = "sideways-works/pipelinegen"
+	bazeliskRepo    = "bazelbuild/bazelisk"
 )
 
-// batchShell runs the step's share of its suite: the batch the matrix gives it, the only one
-// without a matrix.
-const batchShell = program + ` batch "$SUITE" ` + taskDir + ` --of "$BATCHES" --index "${PIPERUN_MATRIX_BATCH:-1}"` + "\n"
+// The environment of pipelinegen's steps.
+const (
+	envStep     = plugin.EnvPipelineStep
+	envTrusted  = plugin.EnvTrusted
+	envRun      = "PIPELINEGEN_RUN"
+	envSuite    = "PIPELINEGEN_SUITE"
+	envTrigger  = "PIPELINEGEN_TRIGGER"
+	envBazelisk = "PIPELINEGEN_BAZELISK"
+	envRecord   = "PIPELINEGEN_RECORD"
+	envRunFile  = "PIPELINEGEN_RUN_FILE"
+	envBatch    = "PIPELINEGEN_BATCH"
+	envOneToken = "GITHUB_TOKEN" //nolint:gosec // a variable's name, not a credential
+)
 
-// noSelection is said of every pipeline: the batches deal the whole suite themselves.
-const noSelection = "piperun runs every slice of each suite, dealt into its batches by the CI program: " +
-	"pipelinegen's selection, statuses and records don't run on piperun yet"
+const (
+	trustPinned = "pinned"
+	// rerunSafe marks a step of pipelinegen's a worker taking the job over may run again: each
+	// writes what it would write the first time.
+	rerunSafe = "safe"
+	whenEnded = "ended"
+)
+
+// valueName is a piperun value's name.
+var valueName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 
 // Generate is the piperun.yaml of the spec with the runner's settings, and the notices of what a
 // person should know of it.
 func Generate(s plugin.Spec, set Settings) (File, []string, error) {
-	g := &gen{s: s, set: set, secrets: map[string]Secret{}, caches: map[string]Cache{}}
+	g := &gen{s: s, set: set, secrets: map[string]Secret{}, caches: map[string]Cache{}, suites: map[string]plugin.SpecSuite{}}
 
-	tool, err := g.bazelisk()
-	if err != nil {
-		return File{}, nil, err
-	}
-
-	suites := map[string]plugin.SpecSuite{}
 	for _, su := range s.Suites {
-		suites[su.Name] = su
+		g.suites[su.Name] = su
 	}
 
 	var errs []error
 
+	pg, err := g.pipelinegen()
+	errs = append(errs, err)
+
+	bz, err := g.bazelisk()
+	errs = append(errs, err)
+
 	for _, suite := range sortedKeys(set.Devices) {
-		if _, ok := suites[suite]; !ok {
+		if _, ok := g.suites[suite]; !ok {
 			errs = append(errs, fmt.Errorf("%w: devices.%s names no suite of the config", ErrSpec, suite))
 		}
+	}
+
+	if err := errors.Join(errs...); err != nil {
+		return File{}, nil, err
 	}
 
 	f := File{
 		Version:   2,
 		Images:    map[string]Image{},
-		Tools:     map[string]Tool{toolBazelisk: tool},
+		Tools:     map[string]Tool{toolPipelinegen: pg, toolBazelisk: bz},
 		Resources: map[string]Res{set.Resource.Name: g.resource()},
 		Pipelines: map[string]Pipeline{},
 	}
 
 	for _, r := range s.Runs {
-		p, err := g.pipeline(r, suites)
+		p, err := g.pipeline(r)
 		if err != nil {
 			errs = append(errs, err)
 
@@ -114,38 +165,56 @@ func Generate(s plugin.Spec, set Settings) (File, []string, error) {
 		f.Images[n] = set.Images[n]
 	}
 
-	if len(g.caches) > 0 {
-		f.Caches = g.caches
-	}
+	f.Caches = g.caches
 
 	if len(g.secrets) > 0 {
 		f.Secrets = g.secrets
 	}
 
-	return f, []string{noSelection}, nil
+	return f, nil, nil
 }
 
 type gen struct {
 	s       plugin.Spec
 	set     Settings
+	suites  map[string]plugin.SpecSuite
 	secrets map[string]Secret
 	caches  map[string]Cache
 	images  []string
 }
 
-// bazelisk is the Bazelisk the program is built with: the config's pin, else the spec's. piperun
-// fetches a tool by URL and checks it by the sha256 of what the URL serves, the linux-amd64 binary.
-func (g *gen) bazelisk() (Tool, error) {
-	at := func(repo, v, sum string) Tool {
-		return Tool{URL: "https://github.com/" + repo + "/releases/download/" + v + "/bazelisk-linux-amd64", SHA256: sum}
+// release is a tool of a GitHub release, fetched by its URL and checked by the sha256 of its
+// linux-amd64 file: piperun mounts a tool by URL or from a file:// repository only.
+func release(repo, version, file, sum string) Tool {
+	return Tool{URL: "https://github.com/" + repo + "/releases/download/" + version + "/" + file, SHA256: sum}
+}
+
+// pipelinegen is the spec's pin of pipelinegen, mounted into every step of its own.
+func (g *gen) pipelinegen() (Tool, error) {
+	for _, t := range g.s.Tools {
+		if t.Name != toolPipelinegen {
+			continue
+		}
+
+		if t.Version == "" || !sha256.MatchString(t.SHA256) {
+			return Tool{}, fmt.Errorf("%w: piperun fetches pipelinegen by the sha256 of its pipelinegen-linux-amd64: pin its release by sha256, not by sums, commit or zip", ErrSpec)
+		}
+
+		return release(cmp.Or(t.Repository, pipelinegenRepo), t.Version, toolPipelinegen+"-linux-amd64", t.SHA256), nil
 	}
 
+	return Tool{}, fmt.Errorf("%w: the spec pins no pipelinegen to run", ErrSpec)
+}
+
+// bazelisk is the Bazelisk the program is built and the plan runs Bazel with: the config's pin, else
+// the spec's.
+func (g *gen) bazelisk() (Tool, error) {
 	if b := g.set.Program.Bazelisk; b != nil {
-		return at(bazeliskRepo, b.Version, b.SHA256), nil
+		return release(bazeliskRepo, b.Version, "bazelisk-linux-amd64", b.SHA256), nil
 	}
 
 	for _, t := range g.s.Tools {
-		if t.Name != plugin.ToolBazelisk {
+		if t.Name != toolBazelisk {
 			continue
 		}
 
@@ -153,7 +222,7 @@ func (g *gen) bazelisk() (Tool, error) {
 			return Tool{}, fmt.Errorf("%w: piperun fetches Bazelisk by its binary's sha256: pin it in the runner config's program.bazelisk, its version and the sha256 of bazelisk-linux-amd64", ErrSpec)
 		}
 
-		return at(cmp.Or(t.Repository, bazeliskRepo), t.Version, t.SHA256), nil
+		return release(cmp.Or(t.Repository, bazeliskRepo), t.Version, "bazelisk-linux-amd64", t.SHA256), nil
 	}
 
 	return Tool{}, fmt.Errorf("%w: no Bazelisk to build the CI program with: pin it in the runner config's program.bazelisk", ErrSpec)
@@ -163,16 +232,83 @@ func (g *gen) resource() Res {
 	with := map[string]any{"remote": g.set.Resource.Remote}
 	if c := g.set.Resource.Credential; c != "" {
 		with["credential"] = c
-		g.secret(c)
+		g.secret(c, false)
 	}
 
 	return Res{Uses: "git", With: with}
 }
 
-// secret declares a secret by its var's name. None of the runner's writes: every step it writes runs
-// the commit's code.
-func (g *gen) secret(name string) {
-	g.secrets[name] = Secret{From: g.set.Secrets.From, Key: name}
+// secret declares a secret by its var's name; one that writes anywhere stays writing.
+func (g *gen) secret(name string, writes bool) {
+	g.secrets[name] = Secret{From: g.set.Secrets.From, Key: name, Writes: g.secrets[name].Writes || writes}
+}
+
+// tokens are the secrets of the given purposes, by the variable each fills, as the Concourse runner
+// hands them: one token for every purpose as GITHUB_TOKEN, else each purpose's own; each purpose's ssh
+// key; and with the store purpose, a store plugin's writing key. Only the read purpose's don't write.
+func (g *gen) tokens(purposes ...string) map[string]string {
+	out := map[string]string{}
+	gh := g.s.GitHub
+
+	for _, p := range purposes {
+		writes := p != plugin.PurposeRead
+
+		switch v := gh.Tokens[p]; {
+		case len(gh.Tokens) == 0 && gh.TokenVar != "":
+			out[envOneToken] = gh.TokenVar
+			g.secret(gh.TokenVar, true)
+		case v != "":
+			out["PIPELINEGEN_"+strings.ToUpper(p)+"_TOKEN"] = v
+			g.secret(v, writes)
+		}
+
+		if v := g.s.SSHKeys[p]; v != "" {
+			out["PIPELINEGEN_SSH_KEY_"+strings.ToUpper(p)] = v
+			g.secret(v, writes)
+		}
+
+		if st := g.s.Store; st != nil && p == plugin.PurposeStore {
+			out[plugin.EnvStoreAccessKeyID] = st.Write.AccessKeyID
+			out[plugin.EnvStoreSecretAccessKey] = st.Write.SecretAccessKey
+			g.secret(st.Write.AccessKeyID, true)
+			g.secret(st.Write.SecretAccessKey, true)
+		}
+	}
+
+	return out
+}
+
+// writingVars are the vars that write when a step of pipelinegen's holds them, which no step of the
+// repository's may hold.
+func (g *gen) writingVars() []string {
+	var out []string
+
+	gh := g.s.GitHub
+	if len(gh.Tokens) == 0 && gh.TokenVar != "" {
+		out = append(out, gh.TokenVar)
+	}
+
+	for p, v := range gh.Tokens {
+		if p != plugin.PurposeRead {
+			out = append(out, v)
+		}
+	}
+
+	for p, v := range g.s.SSHKeys {
+		if p != plugin.PurposeRead {
+			out = append(out, v)
+		}
+	}
+
+	if st := g.s.Store; st != nil {
+		out = append(out, st.Write.AccessKeyID, st.Write.SecretAccessKey)
+	}
+
+	if pl := g.s.Plans; pl != nil {
+		out = append(out, pl.AccessKeyID, pl.SecretAccessKey)
+	}
+
+	return out
 }
 
 func (g *gen) image(name string) error {
@@ -194,14 +330,28 @@ func (g *gen) cache(name string) {
 	g.caches[name] = Cache{Shared: &kept}
 }
 
-func (g *gen) pipeline(r plugin.SpecRun, suites map[string]plugin.SpecSuite) (Pipeline, error) {
+func (g *gen) planMinutes() int { return cmp.Or(g.s.Limits.Plan, defaultPlanMinutes) }
+
+func (g *gen) stepMinutes() int { return cmp.Or(g.s.Limits.Steps, defaultStepMinutes) }
+
+// handsOff is whether the run's plan hands each commit on only when its build wrote the commit's plan:
+// a branch's or a continuous run, so a commit planned before starts no suite again.
+func handsOff(r plugin.SpecRun) bool {
+	return r.Trigger.Kind == "branch" || r.Trigger.Kind == plugin.TriggerContinuous
+}
+
+func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
+	if !name.MatchString(r.Name) {
+		return Pipeline{}, fmt.Errorf("%w: run %q is no piperun pipeline's name", ErrSpec, r.Name)
+	}
+
 	trigName, trig, err := g.trigger(r)
 	if err != nil {
 		return Pipeline{}, err
 	}
 
-	if trigName == jobBuild {
-		return Pipeline{}, fmt.Errorf("%w: run %s: its trigger would take the name of the pipeline's %s job", ErrSpec, r.Name, jobBuild)
+	if err := g.image(g.set.Planner.Image); err != nil {
+		return Pipeline{}, fmt.Errorf("planner: %w", err)
 	}
 
 	build, err := g.build(trigName)
@@ -210,38 +360,133 @@ func (g *gen) pipeline(r plugin.SpecRun, suites map[string]plugin.SpecSuite) (Pi
 	}
 
 	p := Pipeline{Triggers: map[string]Trigger{trigName: trig}, Jobs: map[string]Job{jobBuild: build}}
+	taken := map[string]string{trigName: "trigger", jobBuild: "job", jobPlan: "job"}
+	values := map[string]string{"handoff": "the hand-off"}
 
-	var errs []error
+	var (
+		errs  []error
+		deals []Step
+	)
 
 	for _, rs := range r.Suites {
-		su, ok := suites[rs.Suite]
+		su, ok := g.suites[rs.Suite]
 		if !ok {
 			errs = append(errs, fmt.Errorf("%w: run %s: no suite %s in the spec", ErrSpec, r.Name, rs.Suite))
 
 			continue
 		}
 
-		if _, taken := p.Jobs[su.Name]; taken || su.Name == trigName {
-			errs = append(errs, fmt.Errorf("%w: run %s: suite %s's job would take the name of the pipeline's %s", ErrSpec, r.Name, su.Name, su.Name))
+		if err := claim(taken, values, r.Name, su.Name); err != nil {
+			errs = append(errs, err)
 
 			continue
 		}
 
-		job, err := g.suite(r, rs, su, trigName)
+		deal, batches, end, err := g.suite(r, rs, su, trigName)
 		if err != nil {
 			errs = append(errs, err)
 
 			continue
 		}
 
-		p.Jobs[su.Name] = job
+		deals = append(deals, deal)
+		p.Jobs[su.Name+batchesSuffix] = batches
+		p.Jobs[su.Name] = end
 	}
 
 	if err := errors.Join(errs...); err != nil {
 		return Pipeline{}, err
 	}
 
+	p.Jobs[jobPlan] = g.plan(r, trigName, deals)
+
 	return p, nil
+}
+
+// claim takes a suite's two jobs' names and its gate value's for the pipeline, refusing a name
+// another node has.
+func claim(taken, values map[string]string, run, suite string) error {
+	if !name.MatchString(suite) || !name.MatchString(suite+batchesSuffix) {
+		return fmt.Errorf("%w: run %s: suite %q gives no piperun job's name", ErrSpec, run, suite)
+	}
+
+	for _, n := range []string{suite, suite + batchesSuffix} {
+		if what, ok := taken[n]; ok {
+			return fmt.Errorf("%w: run %s: suite %s's job %s would take the name of the pipeline's %s %s", ErrSpec, run, suite, n, what, n)
+		}
+
+		taken[n] = "job"
+	}
+
+	v := gateValue(suite)
+	if other, ok := values[v]; ok || !valueName.MatchString(v) {
+		return fmt.Errorf("%w: run %s: suite %s's gate value %s is no piperun value's name or is %s's", ErrSpec, run, suite, v, other)
+	}
+
+	values[v] = suite
+
+	return nil
+}
+
+// gateValue is the plan job's value that says whether the suite runs anything: its gate, as
+// pipelinegen's tree writes it.
+func gateValue(suite string) string { return "gate_" + strings.ReplaceAll(suite, "-", "_") }
+
+// own is a step of pipelinegen's own: the tool in the planner's image, with the run's tokens, the
+// trusted keys and pipelinegen's variables.
+func (g *gen) own(run, suite string) Step {
+	env := map[string]string{envStep: "1", envRun: run, envTrigger: "."}
+	if g.s.Trusted != "" {
+		env[envTrusted] = g.s.Trusted
+	}
+
+	if suite != "" {
+		env[envSuite] = suite
+	}
+
+	return Step{
+		Image: g.set.Planner.Image, Tools: []string{toolPipelinegen}, Env: env,
+		Secrets: g.tokens(plugin.Purposes...), Rerun: rerunSafe,
+	}
+}
+
+// plan is the run's planning job: the commit planned in one step, as the Concourse runner plans a
+// branch's, then each suite's gate and batches dealt once, so every batch of the suite runs the same
+// share whenever it starts.
+func (g *gen) plan(r plugin.SpecRun, trigger string, deals []Step) Job {
+	g.cachePlan()
+
+	st := g.own(r.Name, "")
+	st.Name = "plan"
+	st.Run = []string{tools + toolPipelinegen, "plan", "--run", r.Name, "--trigger", ".", "--root", ".", "--cache", planPath}
+	st.Tools = []string{toolPipelinegen, toolBazelisk}
+	st.Env[envBazelisk] = tools + toolBazelisk
+	st.Caches = map[string]string{planCache: planPath}
+	st.Trust = trustPinned
+
+	if pl := g.s.Plans; pl != nil {
+		st.Secrets[plugin.EnvPlansAccessKeyID] = pl.AccessKeyID
+		st.Secrets[plugin.EnvPlansSecretAccessKey] = pl.SecretAccessKey
+		g.secret(pl.AccessKeyID, true)
+		g.secret(pl.SecretAccessKey, true)
+	}
+
+	if handsOff(r) {
+		st.Run = append(st.Run, "--gate", handoffDir)
+		st.Values = map[string]Value{"handoff": {Type: "list", From: "file", Path: handoffDir + "/gate.json"}}
+	}
+
+	return Job{
+		On: []string{trigger}, Needs: g.set.Planner.Needs,
+		Timeout: duration(g.planMinutes() + g.stepMinutes()),
+		Steps:   append([]Step{{Uses: "git"}, st}, deals...),
+	}
+}
+
+func (g *gen) cachePlan() {
+	if _, ok := g.caches[planCache]; !ok {
+		g.caches[planCache] = Cache{}
+	}
 }
 
 // build is the ci-build job: the CI program built once a build with the pinned Bazelisk, in Bazel's
@@ -252,24 +497,19 @@ func (g *gen) build(trigger string) (Job, error) {
 		return Job{}, fmt.Errorf("program: %w", err)
 	}
 
-	minutes := cmp.Or(pr.Minutes, g.s.Limits.Plan)
-	if minutes <= 0 {
-		return Job{}, fmt.Errorf("%w: %s has no time limit: set the runner config's program.minutes", ErrSpec, jobBuild)
-	}
-
 	g.cache(cacheBazel)
 
-	shell := strings.Join([]string{
-		"export BAZELISK_HOME=" + cacheDir + "/bazelisk",
-		`bazel() { /piperun/tools/` + toolBazelisk + ` --output_user_root=` + cacheDir + `/bazel "$@"; }`,
+	shell := lines(
+		"export BAZELISK_HOME="+cacheDir+"/bazelisk",
+		`bazel() { `+tools+toolBazelisk+` --output_user_root=`+cacheDir+`/bazel "$@"; }`,
 		"trap 'bazel shutdown' EXIT",
-		"bazel build " + pr.Target,
-		"mkdir -p " + dirProgram,
-		`cp -L "$(bazel info execution_root)/$(bazel cquery --output=files ` + pr.Target + `)" ` + dirProgram + "/" + outProgram,
-	}, "\n") + "\n"
+		"bazel build "+pr.Target,
+		"mkdir -p "+dirProgram,
+		`cp -L "$(bazel info execution_root)/$(bazel cquery --output=files `+pr.Target+`)" `+dirProgram+"/"+outProgram,
+	)
 
 	return Job{
-		On: []string{trigger}, Needs: pr.Needs, Timeout: duration(minutes),
+		On: []string{trigger}, Needs: pr.Needs, Timeout: duration(cmp.Or(pr.Minutes, g.planMinutes())),
 		Steps: []Step{
 			{Uses: "git"},
 			{
@@ -366,81 +606,104 @@ func clock(s string) (int, error) {
 	return hh*60 + mm, nil
 }
 
-// suite is the suite's job, named after the suite: once ci-build passed, a matrix of its batches,
-// each a step that prepares and runs its share of the suite through the CI program. Each piperun
-// step is a container of its own, with only the work directory and the caches kept between steps,
-// so the prepare and the slices run in one.
-func (g *gen) suite(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuite, trigger string) (Job, error) {
+// suite is a suite's step of the plan job that deals it, its batches' job and its last job.
+func (g *gen) suite(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuite, trigger string) (Step, Job, Job, error) {
 	where := "run " + r.Name + ", suite " + su.Name
 
 	switch {
 	case su.Steps == nil:
-		return Job{}, fmt.Errorf("%w: %s runs a Concourse task file (run_slice); on piperun give the suite steps, which the CI program runs", ErrSpec, where)
+		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s runs a Concourse task file (run_slice); on piperun give the suite steps, which the CI program runs", ErrSpec, where)
 	case len(su.WholeSuite) > 0:
-		return Job{}, fmt.Errorf("%w: %s: its whole-suite checks are Concourse tasks, which piperun can't run yet", ErrSpec, where)
+		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s: its whole-suite checks are Concourse tasks, which piperun can't run yet", ErrSpec, where)
 	case su.Image == "":
-		return Job{}, fmt.Errorf("%w: %s has no image", ErrSpec, where)
+		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s has no image", ErrSpec, where)
 	case su.Steps.PrepareImage != "" && su.Steps.PrepareImage != su.Image:
-		return Job{}, fmt.Errorf("%w: %s prepares in image %s and runs its slices in %s; on piperun a batch prepares and runs in one step's container, so in one image", ErrSpec, where, su.Steps.PrepareImage, su.Image)
+		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s prepares in image %s and runs its slices in %s; on piperun a batch prepares and runs in one step's container, so in one image", ErrSpec, where, su.Steps.PrepareImage, su.Image)
 	case rs.Minutes <= 0:
-		return Job{}, fmt.Errorf("%w: %s has no time limit", ErrSpec, where)
+		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s has no time limit", ErrSpec, where)
 	}
 
 	if err := g.image(su.Image); err != nil {
-		return Job{}, fmt.Errorf("%s: %w", where, err)
+		return Step{}, Job{}, Job{}, fmt.Errorf("%s: %w", where, err)
 	}
 
-	batches := cmp.Or(su.Parallel, defaultParallel)
-	if batches < 1 || batches > maxMatrix {
-		return Job{}, fmt.Errorf("%w: %s: parallel %d; piperun runs a matrix of 1 to %d batches", ErrSpec, where, batches, maxMatrix)
-	}
-
-	env := map[string]string{}
-
-	for k, v := range rs.Params {
-		if k == envSuite || k == envBatches {
-			return Job{}, fmt.Errorf("%w: %s: param %s is the runner's own, set for the CI program", ErrSpec, where, k)
-		}
-
-		// {cache} is the batch's cache, as pipelinegen's drivers read it
-		env[k] = strings.ReplaceAll(v, "{cache}", cacheDir)
-	}
-
-	env[envSuite] = su.Name
-	env[envBatches] = strconv.Itoa(batches)
-
-	secrets, err := g.stepSecrets(rs)
+	batches, err := g.batches(r, rs, su, trigger)
 	if err != nil {
-		return Job{}, fmt.Errorf("%s: %w", where, err)
+		return Step{}, Job{}, Job{}, fmt.Errorf("%s: %w", where, err)
 	}
 
-	cache := cacheImage + su.Image
-	if !name.MatchString(cache) {
-		return Job{}, fmt.Errorf("%w: %s: its cache's name %s is too long for piperun", ErrSpec, where, cache)
+	return g.deal(r, su.Name), batches, g.end(r, su.Name, trigger), nil
+}
+
+// deal is the plan job's step that deals the suite, as the Concourse runner's start task does: tree
+// writes the suite's gate, open when the plan selected some of its slices, and batches deals them,
+// once for every batch. A build that handed nothing on, and a suite whose gate is shut, deal nothing.
+func (g *gen) deal(r plugin.SpecRun, suite string) Step {
+	dir := dealtDir + "/" + suite
+	pg := tools + toolPipelinegen
+	shut := `echo '[]' > ` + dir + `/batches/batches.json`
+
+	sh := []string{"mkdir -p " + dir + "/gate " + dir + "/batches"}
+
+	if handsOff(r) {
+		sh = append(sh,
+			`if ! grep -q '"1"' `+handoffDir+`/gate.json; then`,
+			`  echo '[]' > `+dir+`/gate/gate.json`,
+			"  "+shut,
+			"  echo 'this build handed the commit on to no suite: "+suite+" runs nothing'",
+			"  exit 0",
+			"fi")
 	}
 
-	g.cache(cache)
+	sh = append(sh,
+		pg+" tree --run "+r.Name+" --suite "+suite+" --trigger . --out "+treeDir+"/"+suite+" --gate "+dir+"/gate",
+		`if ! grep -q '"1"' `+dir+`/gate/gate.json; then`,
+		"  "+shut,
+		"  exit 0",
+		"fi",
+		"exec "+pg+" batches --run "+r.Name+" --suite "+suite+" --trigger . --out "+dir+"/batches --root .",
+	)
+
+	st := g.own(r.Name, suite)
+	st.Name = "deal " + suite
+	st.Outputs = map[string]string{suite: dir}
+	st.Values = map[string]Value{gateValue(suite): {Type: "list", From: "file", Path: dir + "/gate/gate.json"}}
+	st.Shell = lines(sh...)
+
+	return st
+}
+
+// batches is the suite's batches' job: once the plan dealt the suite something and ci-build passed, a
+// matrix of its batches, each a step that runs its dealt batch through the CI program and a hook, the
+// batch's end. Each piperun step is a container of its own, with only the work directory and the caches kept
+// between steps, so the prepare and the slices run in one.
+func (g *gen) batches(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuite, trigger string) (Job, error) {
+	n := cmp.Or(su.Parallel, defaultParallel)
+	if n < 1 || n > maxMatrix {
+		return Job{}, fmt.Errorf("%w: parallel %d; piperun runs a matrix of 1 to %d batches", ErrSpec, n, maxMatrix)
+	}
+
+	run, err := g.batchStep(r, rs, su)
+	if err != nil {
+		return Job{}, err
+	}
 
 	job := Job{
-		On: []string{trigger}, After: []string{jobBuild}, Needs: g.set.needs(su.Name),
-		Inputs:  map[string]Input{dirProgram: {Artifact: jobBuild + "/" + outProgram}},
-		Timeout: duration(rs.Minutes),
-		Steps: []Step{
-			{Uses: "git"},
-			{
-				Name: su.Name, Image: su.Image, Env: env, Secrets: secrets,
-				Caches: map[string]string{cache: cacheDir},
-				// a suite that runs containers of its own nests them, never privileged
-				Nested:  su.Privileged,
-				Devices: g.set.Devices[su.Name],
-				Shell:   batchShell,
-			},
+		On: []string{trigger}, After: []After{{Job: jobPlan}, {Job: jobBuild}},
+		If:    "values." + jobPlan + "." + gateValue(su.Name) + ".length > 0",
+		Needs: g.set.needs(su.Name),
+		Inputs: map[string]Input{
+			dirProgram: {Artifact: jobBuild + "/" + outProgram},
+			dealtInput: {Artifact: jobPlan + "/" + su.Name},
 		},
+		Timeout: duration(rs.Minutes + g.stepMinutes()),
+		Steps:   []Step{{Uses: "git"}, run},
+		Hooks:   &Hooks{Always: []Step{g.batchEnd(r.Name, su.Name)}},
 	}
 
-	if batches > 1 {
+	if n > 1 {
 		job.Matrix = map[string][]string{matrixKey: {}}
-		for i := 1; i <= batches; i++ {
+		for i := 1; i <= n; i++ {
 			job.Matrix[matrixKey] = append(job.Matrix[matrixKey], strconv.Itoa(i))
 		}
 	}
@@ -448,10 +711,122 @@ func (g *gen) suite(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuit
 	return job, nil
 }
 
+// batchIndex is pipelinegen's number of the step's batch: the matrix numbers from 1, pipelinegen's
+// batches from 0. A batch past those pipelinegen dealt has nothing to run.
+var batchIndex = []string{
+	`b=$((${PIPERUN_MATRIX_` + strings.ToUpper(matrixKey) + `:-1} - 1))`,
+	`if [ ! -f ` + dealtInput + `/batches/"$b"/slices.json ]; then`,
+	`  echo "pipelinegen dealt no batch $b: nothing to run"`,
+	`  exit 0`,
+	`fi`,
+}
+
+// batchStep runs the step's batch through the CI program, as a Concourse task file's batch runs: the
+// program finds pipelinegen at <task dir>/tools/pipelinegen, the dealt batches at batches/ and the
+// tree at source/ (its own link to the checkout), and calls pipelinegen's slice setup-end, list, start
+// and end. The task directory's result and coverage are links into the work directory, which the
+// batch's end, a hook of the job, reads. The step runs the commit's code, so it holds no token.
+func (g *gen) batchStep(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuite) (Step, error) {
+	env := map[string]string{}
+
+	for k, v := range rs.Params {
+		if strings.HasPrefix(k, "PIPELINEGEN_") {
+			return Step{}, fmt.Errorf("%w: param %s is pipelinegen's own", ErrSpec, k)
+		}
+
+		// {cache} is the batch's cache, as pipelinegen's drivers read it
+		env[k] = strings.ReplaceAll(v, "{cache}", cacheDir)
+	}
+
+	env[envRun] = r.Name
+	env[envSuite] = su.Name
+	env[envRecord] = strconv.FormatBool(rs.Records)
+	env[envRunFile] = "batches/run.json"
+
+	secrets, err := g.stepSecrets(rs)
+	if err != nil {
+		return Step{}, err
+	}
+
+	cache := cacheImage + su.Image
+	if !name.MatchString(cache) {
+		return Step{}, fmt.Errorf("%w: its cache's name %s is too long for piperun", ErrSpec, cache)
+	}
+
+	g.cache(cache)
+
+	sh := slices.Concat(batchIndex, []string{
+		"mkdir -p " + taskDir + "/tools " + batchDir + "/result " + batchDir + "/coverage",
+		"cp " + tools + toolPipelinegen + " " + taskDir + "/tools/" + toolPipelinegen,
+		"cp -R " + dealtInput + "/batches " + taskDir + "/batches",
+		`ln -s "$PWD"/` + batchDir + "/result " + taskDir + "/result",
+		`ln -s "$PWD"/` + batchDir + "/coverage " + taskDir + "/coverage",
+		`export ` + envBatch + `="$b"`,
+		program + " batch " + su.Name + " " + taskDir,
+	})
+
+	return Step{
+		Name: su.Name, Image: su.Image, Env: env, Secrets: secrets,
+		Caches: map[string]string{cache: cacheDir},
+		Tools:  []string{toolPipelinegen},
+		// a suite that runs containers of its own nests them, never privileged
+		Nested:  su.Privileged,
+		Devices: g.set.Devices[su.Name],
+		Shell:   lines(sh...),
+	}, nil
+}
+
+// batchEnd is pipelinegen's report batch-end for the job's batch, as the Concourse runner's batch's
+// ensure, and a hook that runs however the batch's step ended: in the batch's result laid out as the
+// task directory was, with the dealt batches and the checkout as its tree, it writes how each slice
+// ended, and fails when one didn't pass.
+func (g *gen) batchEnd(run, suite string) Step {
+	st := g.own(run, suite)
+	st.Name = "end of the batch"
+	st.Shell = lines(slices.Concat(batchIndex, []string{
+		`w=$PWD`,
+		"mkdir -p " + batchDir + "/result",
+		`ln -sfn "$w" ` + batchDir + "/source",
+		`export ` + envBatch + `="$b" ` + envTrigger + `="$w"`,
+		"cd " + batchDir,
+		`exec ` + tools + toolPipelinegen + ` report batch-end --batch "$b" --batches "$w"/` + dealtInput + `/batches --root source`,
+	})...)
+
+	return st
+}
+
+// end is the suite's last job, named after the suite: pipelinegen's report suite, as the Concourse
+// runner's end task, once the batches ended however they did, so their failures are reported. It
+// fails when the suite didn't pass, so a job after the suite waits for its pass. A run that hands
+// commits on ends a suite only when the plan handed this one on.
+func (g *gen) end(r plugin.SpecRun, suite, trigger string) Job {
+	st := g.own(r.Name, suite)
+	st.Name = "end of " + suite
+	st.Run = []string{tools + toolPipelinegen, "report", "suite", "--root", ".", "--batches", dealtInput + "/batches"}
+	st.Trust = trustPinned
+
+	job := Job{
+		On: []string{trigger}, After: []After{{Job: jobPlan}, {Job: suite + batchesSuffix, When: whenEnded}},
+		Needs:   g.set.Planner.Needs,
+		Inputs:  map[string]Input{dealtInput: {Artifact: jobPlan + "/" + suite}},
+		Timeout: duration(g.stepMinutes()),
+		Steps:   []Step{{Uses: "git"}, st},
+		// exit 4: the store refused a write that may go through on a later attempt
+		Retry: &Retry{On: []string{"crash", "exit:4"}, Attempts: 5},
+	}
+
+	if handsOff(r) {
+		job.If = "values." + jobPlan + ".handoff.length > 0"
+	}
+
+	return job
+}
+
 // stepSecrets are the secrets of the suite's prepare and its batches, which share one step: a
-// variable both name must be filled by the same var.
+// variable both name must be filled by the same var, and none may be a var that writes.
 func (g *gen) stepSecrets(rs plugin.SpecRunSuite) (map[string]string, error) {
 	out := map[string]string{}
+	writing := g.writingVars()
 
 	for _, kind := range []map[string]string{rs.Secrets.Prepare, rs.Secrets.Batch} {
 		for env, v := range kind {
@@ -459,12 +834,16 @@ func (g *gen) stepSecrets(rs plugin.SpecRunSuite) (map[string]string, error) {
 				return nil, fmt.Errorf("%w: secret %s is %s for the prepare and %s for the batches, which run in one step", ErrSpec, env, have, v)
 			}
 
+			if slices.Contains(writing, v) {
+				return nil, fmt.Errorf("%w: secret %s is %s, which writes: a batch runs the commit's code and holds no secret that writes", ErrSpec, env, v)
+			}
+
 			out[env] = v
 		}
 	}
 
 	for _, v := range out {
-		g.secret(v)
+		g.secret(v, false)
 	}
 
 	return out, nil
@@ -478,6 +857,9 @@ func duration(minutes int) string {
 
 	return strconv.Itoa(minutes) + "m"
 }
+
+// lines is a shell step's script, a line each.
+func lines(l ...string) string { return strings.Join(l, "\n") + "\n" }
 
 func sortedKeys[V any](m map[string]V) []string {
 	out := slices.Collect(maps.Keys(m))

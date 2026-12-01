@@ -15,7 +15,7 @@
     {"name": "web", "run_slice": "", "image": "node", "parallel": 2, "privileged": true, "steps": {"prepare": true, "drivers": ["playwright"]}}
   ],
   "tools": [
-    {"name": "pipelinegen", "kind": "pipelinegen", "repository": "sideways-works/pipelinegen", "version": "v0.9.0", "sums": "e87746893962c59fb41657cc8532390d7cf03cafb8dd72943121afd6211015b1"},
+    {"name": "pipelinegen", "kind": "pipelinegen", "repository": "sideways-works/pipelinegen", "version": "v0.12.0", "sha256": "404d99d5012144717f8b5358b681cd02bf26a138afc161b828e188507049bf76"},
     {"name": "bazelisk", "kind": "bazelisk", "version": "v1.30.0", "sha256": "a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8"}
   ],
   "config_files": ["pipelinegen.yaml"],

@@ -24,6 +24,9 @@ type Settings struct {
 	Images map[string]Image `json:"images"`
 	// Program is the repository's CI program, built once a build and run by every batch.
 	Program Program `json:"program"`
+	// Planner is where pipelinegen's own steps run: the plan, each suite's dealing, the batches' ends
+	// and each suite's end. Left out, the program's image and needs rule.
+	Planner Planner `json:"planner"`
 	// Secrets says where the secrets come from, by piperun's backend (sealed, env or file); each
 	// secret's key is its var's name in pipelinegen.yaml.
 	Secrets Secrets `json:"secrets"`
@@ -51,7 +54,8 @@ type Image struct {
 }
 
 // Program is the CI program: a Bazel target that the ci-build job builds with Bazelisk and hands
-// to the suites' batches, each of which runs `<program> batch <suite> <dir> --of N --index I`.
+// to the suites' batches, each of which runs `<program> batch <suite> /ci` on the batch pipelinegen
+// dealt it.
 type Program struct {
 	// Target is the program's Bazel label, such as //ci.
 	Target string `json:"target"`
@@ -61,8 +65,16 @@ type Program struct {
 	Needs string `json:"needs"`
 	// Minutes is the build's time limit; the plan's limit when left out.
 	Minutes int `json:"minutes"`
-	// Bazelisk pins the Bazelisk the program is built with, in place of the spec's.
+	// Bazelisk pins the Bazelisk the program is built and the plan runs Bazel with, in place of the
+	// spec's.
 	Bazelisk *Bazelisk `json:"bazelisk"`
+}
+
+// Planner is the image and needs rule of pipelinegen's own steps.
+type Planner struct {
+	// Image names one of Images.
+	Image string `json:"image"`
+	Needs string `json:"needs"`
 }
 
 // Bazelisk is a release of Bazelisk and the sha256 of its linux-amd64 binary.
@@ -109,6 +121,14 @@ func ReadSettings(config map[string]any) (Settings, error) {
 		s.Resource.Name = "source"
 	}
 
+	if s.Planner.Image == "" {
+		s.Planner.Image = s.Program.Image
+	}
+
+	if s.Planner.Needs == "" {
+		s.Planner.Needs = s.Program.Needs
+	}
+
 	if s.Secrets.From == "" {
 		s.Secrets.From = "sealed"
 	}
@@ -143,6 +163,10 @@ func (s Settings) check() error {
 	}
 
 	errs = append(errs, s.Program.check(s.Images)...)
+
+	if _, ok := s.Images[s.Planner.Image]; !ok && s.Planner.Image != s.Program.Image {
+		bad("planner.image %q names none of images", s.Planner.Image)
+	}
 
 	if !slices.Contains(backends, s.Secrets.From) {
 		bad("secrets.from %q: sealed, env or file", s.Secrets.From)

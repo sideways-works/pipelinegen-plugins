@@ -1,5 +1,11 @@
 package generate
 
+import (
+	"fmt"
+
+	"go.yaml.in/yaml/v3"
+)
+
 // The parts of piperun.yaml format 2 this runner writes, in piperun's own words (docs/reference/config.md
 // in the piperun repository). yaml.v3 writes maps sorted and struct fields in order, so a spec always
 // gives the same bytes.
@@ -47,16 +53,70 @@ type Trigger struct {
 	With map[string]any `yaml:"with,omitempty"`
 }
 
-// Job is a node of the pipeline: it starts on its triggers, once the jobs under After passed.
+// Job is a node of the pipeline: it starts on its triggers, once the nodes under After allow, and
+// only when If holds.
 type Job struct {
-	On      []string         `yaml:"on,omitempty"`
-	After   []string         `yaml:"after,omitempty"`
+	On    []string `yaml:"on,omitempty"`
+	After []After  `yaml:"after,omitempty"`
+	// If is a JavaScript condition; it may read the values of the nodes the job waits for.
+	If      string           `yaml:"if,omitempty"`
 	Needs   string           `yaml:"needs,omitempty"`
 	Inputs  map[string]Input `yaml:"inputs,omitempty"`
 	Timeout string           `yaml:"timeout"`
 	// Matrix runs the job once per value; a step reads its value as PIPERUN_MATRIX_<KEY>.
 	Matrix map[string][]string `yaml:"matrix,omitempty"`
 	Steps  []Step              `yaml:"steps"`
+	Hooks  *Hooks              `yaml:"hooks,omitempty"`
+	Retry  *Retry              `yaml:"retry,omitempty"`
+}
+
+// Hooks are steps run as the job ends, in its work directory: Always however it ended. A failing
+// hook turns a job that passed into a failed one.
+type Hooks struct {
+	Always []Step `yaml:"always,omitempty"`
+}
+
+// After is a node to wait for: by its name alone it must pass; with When "ended" it need only end,
+// however it ended, skipped included.
+type After struct {
+	Job  string `yaml:"job"`
+	When string `yaml:"when,omitempty"`
+}
+
+// MarshalYAML writes an entry that waits for a pass as the node's name alone.
+func (a After) MarshalYAML() (any, error) {
+	if a.When == "" {
+		return a.Job, nil
+	}
+
+	type entry After
+
+	return entry(a), nil
+}
+
+// UnmarshalYAML reads either form.
+func (a *After) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		*a = After{Job: n.Value}
+
+		return nil
+	}
+
+	type entry After
+
+	var e entry
+	if err := n.Decode(&e); err != nil {
+		return fmt.Errorf("after: %w", err)
+	}
+
+	*a = After(e)
+
+	return nil
+}
+
+type Retry struct {
+	On       []string `yaml:"on"`
+	Attempts int      `yaml:"attempts"`
 }
 
 type Input struct {
@@ -66,6 +126,7 @@ type Input struct {
 type Step struct {
 	Name    string            `yaml:"name,omitempty"`
 	Uses    string            `yaml:"uses,omitempty"`
+	Run     []string          `yaml:"run,omitempty"`
 	Image   string            `yaml:"image,omitempty"`
 	Env     map[string]string `yaml:"env,omitempty"`
 	Secrets map[string]string `yaml:"secrets,omitempty"`
@@ -77,5 +138,18 @@ type Step struct {
 	// without privilege.
 	Nested  bool     `yaml:"nested,omitempty"`
 	Devices []string `yaml:"devices,omitempty"`
-	Shell   string   `yaml:"shell,omitempty"`
+	// Trust "pinned" holds the step to a pinned tool: a run that starts with /piperun/tools/.
+	Trust string `yaml:"trust,omitempty"`
+	// Rerun "safe" lets a worker taking the job over run the step again.
+	Rerun  string           `yaml:"rerun,omitempty"`
+	Values map[string]Value `yaml:"values,omitempty"`
+	Shell  string           `yaml:"shell,omitempty"`
+}
+
+// Value is a fact a step hands to the nodes after it, read from a file of the work directory once
+// the step ends.
+type Value struct {
+	Type string `yaml:"type,omitempty"`
+	From string `yaml:"from"`
+	Path string `yaml:"path,omitempty"`
 }

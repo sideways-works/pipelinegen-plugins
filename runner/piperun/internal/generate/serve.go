@@ -36,7 +36,9 @@ func describe() plugin.Description {
 		Protocol: plugin.Protocol, Kind: plugin.KindRunner, Name: "piperun-runner", Version: Version,
 		// placement is each suite's needs rule. steps: a suite run by drivers is one this runner
 		// takes, as pipelinegen refuses it to a runner without; its batches run the CI program.
-		Capabilities: []string{plugin.CallPipeline, capOwnSettings, plugin.CapPlacement, plugin.CapSteps, plugin.CapContinuous},
+		Capabilities: []string{plugin.CallPipeline, capOwnSettings, plugin.CapPlacement, plugin.CapSteps, plugin.CapContinuous, plugin.CapStoreKeys, plugin.CapSSHKeys},
+		// piperun keeps a cache per repository and trust, shared by every job that mounts it
+		CacheScopes: map[string]string{planCache: plugin.ScopePipeline},
 	}
 }
 
