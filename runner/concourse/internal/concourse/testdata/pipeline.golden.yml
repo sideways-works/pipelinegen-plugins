@@ -47,7 +47,7 @@ jobs:
                 PIPELINEGEN_CONCOURSE_URL: https://ci.example
                 PIPELINEGEN_LIMIT: limits.steps=20
                 PIPELINEGEN_PIPELINE: fixture
-                PIPELINEGEN_PIPELINE_SHA256: e62961f1de13d217f470a82db3b11f42d2d17c0cd8596908c4f740ba6704ae79
+                PIPELINEGEN_PIPELINE_SHA256: 51bfcb8e5e63a2ad3283eec36beff4fbc9e657d9edb0b97823b01d2b323c3eea
                 PIPELINEGEN_PIPELINE_STEP: "1"
                 PIPELINEGEN_PLUGINS: ""
                 PIPELINEGEN_PRIVATE: ""
@@ -6113,6 +6113,7 @@ jobs:
                     inputs:
                         - name: sweep
                         - name: plans
+                        - name: config
                     outputs:
                         - name: tools
                         - name: handoffs

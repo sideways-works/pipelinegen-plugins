@@ -65,6 +65,54 @@ func (t *Task) planHead() bool {
 		"--cache", "plan-cache", "--out", "plans/head") == 0
 }
 
+// again is where the write step stages the heads the sweep listed to hand on again, so pipelinegen
+// judges them again in the step's own output.
+const again = "handoffs/.again"
+
+// stillToHandOn has pipelinegen judge again the heads the sweep listed to hand on again, by the
+// records as they are now: a suite build may have begun while this step waited for a worker. A
+// pipelinegen that can't leaves them as listed.
+func (t *Task) stillToHandOn(handoff func(from, to string) int) int {
+	if code := t.remove(again); code != 0 {
+		return code
+	}
+
+	prs := t.dirs("sweep/handoff")
+	if len(prs) == 0 {
+		return 0
+	}
+
+	for _, pr := range prs {
+		if code := handoff(filepath.Join("sweep/handoff", pr), filepath.Join(again, pr)); code != 0 {
+			return code
+		}
+	}
+
+	run, ok := t.run()
+	if !ok {
+		return 2
+	}
+
+	if code := t.call(t.Env, tool, "unplanned", "--run", run, "--root", "config", "--still", again, "--cache", "write-cache"); code != 0 {
+		t.sayf("the sweep: the heads to hand on again weren't judged again (exit %d): handing them on as listed", code)
+	}
+
+	return 0
+}
+
+// handOnAgain moves the heads still to hand on again among the hand-offs, adding each to list.
+func (t *Task) handOnAgain(list []string) ([]string, int) {
+	for _, pr := range t.dirs(again) {
+		if code := t.move(filepath.Join(again, pr), filepath.Join("handoffs", pr)); code != 0 {
+			return nil, code
+		}
+
+		list = append(list, pr)
+	}
+
+	return list, t.remove(again)
+}
+
 // sweepWrite runs none of the changes' code. It hands on each head whose
 // plan it wrote, and each planned head whose suites never began; a shut
 // gate means planned meanwhile by its planning job, or left out.
@@ -80,6 +128,10 @@ func (t *Task) sweepWrite(args []string) int {
 	handoff := t.handoff
 	if *forge {
 		handoff = t.handoffRun
+	}
+
+	if code := t.stillToHandOn(handoff); code != 0 {
+		return code
 	}
 
 	var list []string
@@ -123,12 +175,9 @@ func (t *Task) sweepWrite(args []string) int {
 		return code
 	}
 
-	for _, pr := range t.dirs("sweep/handoff") {
-		if code := handoff(filepath.Join("sweep/handoff", pr), filepath.Join("handoffs", pr)); code != 0 {
-			return code
-		}
-
-		list = append(list, pr)
+	list, code := t.handOnAgain(list)
+	if code != 0 {
+		return code
 	}
 
 	if code := t.writeFile("handoffs/list.json", "["+quoted(list)+"]\n"); code != 0 {

@@ -6,6 +6,10 @@ Every release of concourse-runner, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A pull request run's sweep no longer hands a head on again from a judgment it made long before: its write step, which may wait long for a worker, has pipelinegen judge each head again first (`unplanned --still`, pipelinegen 0.13.0-rc.4 and later) and hands on only those still to hand on, so a suite build that began meanwhile gets no second full run beside it. With an older pipelinegen it hands them on as listed, and says so
+
 ## [0.10.1] - 2026-12-01
 
 ### Fixed

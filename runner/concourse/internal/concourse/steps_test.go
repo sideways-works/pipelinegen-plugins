@@ -20,6 +20,10 @@ type flagUse struct {
 	boolean       bool
 	// file: the path may lie in the build's own directory.
 	file bool
+	// staged: the runner fills the path in the step's own output before the call.
+	staged bool
+	// unless names the flag whose use leaves this one unused.
+	unless string
 }
 
 // toolCommand is a pipelinegen command as the tool's code defines it: every
@@ -70,7 +74,8 @@ var toolCommands = map[string]toolCommand{
 		"out": {writes: true}, "from": reads(""), "gate": writes(""), "begin": {boolean: true},
 	})},
 	"unplanned": {flags: common(".", map[string]flagUse{
-		"run": other, "out": writes("sweep"), "cache": {reads: true, writes: true},
+		"run": other, "out": {def: "sweep", writes: true, unless: "still"}, "cache": {reads: true, writes: true},
+		"still": {reads: true, writes: true, staged: true},
 	})},
 	"tree": {rootIsTrigger: true, flags: common(".", map[string]flagUse{
 		"run": other, "suite": other, "trigger": reads("trigger"),
@@ -219,11 +224,12 @@ func (c call) needs(params M, recording, taskFile bool) (read, written []string,
 			v = value("trigger")
 		}
 
-		if v == "" {
+		if _, used := c.flags[use.unless]; v == "" || (use.unless != "" && used) {
 			continue
 		}
 
-		if use.reads {
+		// what the runner staged in an output, the step has written itself
+		if use.reads && !use.staged {
 			read = append(read, top(v))
 		}
 

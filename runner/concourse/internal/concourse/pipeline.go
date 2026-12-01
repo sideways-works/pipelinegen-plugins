@@ -1037,7 +1037,7 @@ func (g *gen) sweepJob(run string) M {
 		g.trusted(run), "sweep"), planKey, g.planMinutes())
 	plan := limited(g.toolTask("plan", tags, names("sweep", "base"), []string{"plans"}, []string{"plan-cache"},
 		g.untrusted(run), "sweep-plan"), planKey, g.planMinutes())
-	write := limited(g.toolTask("write", tags, names("sweep", "plans"), []string{"handoffs"}, []string{"write-cache"},
+	write := limited(g.toolTask("write", tags, names("sweep", "plans", "config"), []string{"handoffs"}, []string{"write-cache"},
 		g.withPlans(g.trusted(run)), g.sweepWrite(run)...), planKey, g.planMinutes())
 
 	if img := g.ci.Planner.PrepareImage; img != "" {

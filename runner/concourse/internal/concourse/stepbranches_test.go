@@ -200,20 +200,40 @@ mkdir -p plans/head
 		writeTestFile(t, filepath.Join(work, "plans", pr, "plan.json"), "{}")
 	}
 
-	writeTestFile(t, filepath.Join(work, "sweep", "handoff", "11", ".git", "resource", "version.json"), `{"commit":"c11","pr":"11"}`)
-	logTool(t, work, `head=$(cat sweep/head/.git/resource/version.json)
+	for _, pr := range []string{"11", "12"} {
+		writeTestFile(t, filepath.Join(work, "sweep", "handoff", pr, ".git", "resource", "version.json"), `{"commit":"c`+pr+`","pr":"`+pr+`"}`)
+	}
+
+	// judged again, 12's suite began meanwhile
+	logTool(t, work, `if [ "$1" = unplanned ]; then
+  [ "$3 $5 $7 $9" = "r config handoffs/.again write-cache" ] || exit 2
+  rm -r handoffs/.again/12
+  echo "#12 c12: planned, a suite began since the sweep took it up: not handed on"
+  exit 0
+fi
+head=$(cat sweep/head/.git/resource/version.json)
 case "$head" in *'"pr":"7"'*) echo "plan: no" >&2; exit 1 ;; esac
 mkdir -p "${13}"
 case "$head" in *'"pr":"8"'*) echo '[]' > "${13}/gate.json" ;; *) echo '["1"]' > "${13}/gate.json" ;; esac
 `)
 
 	out = mustStep(t, work, cleanEnv(t, "PIPELINEGEN_RUN=r"), "sweep-write")
-	if got, want := string(out), "plan: no\nthe sweep: pull request 7: its plan isn't written\nthe sweep hands off [\"9\",\"11\"]\n"; got != want {
+	if got, want := string(out), "#12 c12: planned, a suite began since the sweep took it up: not handed on\nplan: no\nthe sweep: pull request 7: its plan isn't written\nthe sweep hands off [\"9\",\"11\"]\n"; got != want {
 		t.Errorf("sweep-write says %q, want %q", got, want)
 	}
 
 	if got := string(readTestFile(t, filepath.Join(work, "handoffs", "list.json"))); got != `["9","11"]`+"\n" {
 		t.Errorf("list %q", got)
+	}
+
+	// A tool that can't judge the heads again leaves them as listed.
+	work = t.TempDir()
+	writeTestFile(t, filepath.Join(work, "sweep", "handoff", "11", ".git", "resource", "version.json"), `{"commit":"c11","pr":"11"}`)
+	logTool(t, work, `echo "unplanned has no flag -still" >&2; exit 2`)
+
+	out = mustStep(t, work, cleanEnv(t, "PIPELINEGEN_RUN=r"), "sweep-write")
+	if got, want := string(out), "unplanned has no flag -still\nthe sweep: the heads to hand on again weren't judged again (exit 2): handing them on as listed\nthe sweep hands off [\"11\"]\n"; got != want {
+		t.Errorf("sweep-write with an older tool says %q, want %q", got, want)
 	}
 
 	// With nothing to hand on, the list is empty.
