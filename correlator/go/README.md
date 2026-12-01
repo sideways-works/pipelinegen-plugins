@@ -569,6 +569,21 @@ through a whole type, with the path; and, with the narrowing off, whether
 it selects exactly the slices the release selected for a Go reason,
 reaching the units the release named. That last line must hold before a
 smaller selection with the narrowing on counts as the narrowing's doing.
+A slice the plan's `lists.cannot_tell` marks, one whose last recording a
+correlator couldn't tell about, counts outside Go too: the planner binds
+it to everything and keeps its list from before, so the walk leaves that
+list alone.
+
+The line with the narrowing off measures the narrowing as a whole. A
+change within a narrowing the release already has in force, one that
+narrows it further, is measured against the release's own rule instead:
+run `tools/proof` from the change's parent commit on the same change,
+with the narrowing on, and it must select the release's slices exactly.
+That run is the baseline, and the run from the change's commit must select
+a subset of it. The line with the narrowing off can't serve as one: it
+also drops the links only the narrowing makes, such as
+`interface-methods`' `has-method` junctions, so a slice the release
+reached only through such a junction shows as only the release's.
 A node counts as changed by its links as pipelinegen's planner counts it
 since v0.1.13-rc.6: only where a link the `executed` width follows (any
 kind but `dependents-only`) differs and leads to a node, or to a unit both
