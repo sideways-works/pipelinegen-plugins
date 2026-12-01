@@ -8,4 +8,6 @@ Every release of piperun-runner, newest first. The format follows
 
 ### Added
 
-- The runner: one pipeline per run in `piperun.yaml`, whose planning jobs emit each suite's prepare, the pool of its selected slices and its end from the templates the file declares; branch, continuous, timer and manual runs; suites with drivers' steps (requires pipelinegen v0.11.0 for a config without a `concourse` section)
+- The runner: one pipeline per run in `piperun.yaml` format 2, its jobs started `on` the run's trigger and ordered by `after`; branch, continuous, timer and manual runs; a `ci-build` job that builds the repository's CI program (`program`) once a build with the pinned Bazelisk, and a job per suite, named after the suite, that runs the program in a `matrix` of the suite's `parallel` batches, each preparing and running its share in one step (requires pipelinegen v0.11.0 for a config without a `concourse` section)
+- A privileged suite's step is `nested: true`, never privileged, and `devices` in the runner's config gives a suite's step devices such as `/dev/kvm`
+- `include` in the runner's config merges a native `piperun.yaml` fragment of the repository's into the file; a key both set must agree
