@@ -32,7 +32,7 @@ For each run, a pipeline with one trigger and these jobs, each starting
 |---|---|
 | `plan` | `pipelinegen plan` for the commit, in one step as the Concourse runner plans a branch's; for a branch or continuous run with `--gate`, so the commit is handed on only when this build wrote its plan, and a commit planned before starts no suite. Then, per suite, a step that deals it as the Concourse runner's `start` task: `tree` writes the suite's gate, and when it is open `batches` deals the selected slices, once for every batch. Each suite's dealing is an output named after the suite. A plan job that failed or was stopped (its `hooks.failed` and `hooks.stopped`) ends each suite of the run with `pipelinegen report suite`, as the Concourse runner's `report-error` ends a suite job that broke or was aborted, so no status the plan posted stays pending. |
 | `ci-build` | The CI program's Bazel target, built with the pinned Bazelisk in a cache of its own (`ci-bazel`), and handed on as the output `ci` (the directory `ci-bin`) |
-| `<suite>-batches` | After `plan` and `ci-build`, and only when the suite's gate is open (`if: values.plan.gate_<suite>.length > 0`): a `matrix` of the suite's batches, `batch: ["1", ..., "N"]` for its `parallel` N (4 unless set; no matrix for one). Its step runs pipelinegen's batch `PIPERUN_MATRIX_BATCH - 1` through the CI program, `./ci-bin/ci batch <suite> /ci`; a batch past those pipelinegen dealt ends at once. An `always` hook runs `pipelinegen report batch-end` for the batch, however the step ended. |
+| `<suite>-batches` | After `plan` and `ci-build`, and only when the suite's gate is open (`if: values.plan.gate_<suite>.length > 0`): a `matrix` of the suite's batches, `batch: ["0", ..., "N-1"]` for its `parallel` N (4 unless set; no matrix for one), numbered as pipelinegen numbers them. Its step runs pipelinegen's batch `PIPERUN_MATRIX_BATCH` through the CI program, `./ci-bin/ci batch <suite> /ci`; a batch past those pipelinegen dealt ends at once. An `always` hook runs `pipelinegen report batch-end` for the batch, however the step ended. |
 | `<suite>` | After `plan` and the suite's batches however they ended (`when: ended`): `pipelinegen report suite`, which writes the suite's end and status, and fails when the suite didn't pass. A branch or continuous run ends a suite only when the plan handed the commit on. |
 
 A suite's last job is named after the suite, so a job of the include file
@@ -50,8 +50,9 @@ directory `/ci` as a Concourse task file's batch has it:
 - `/ci/tools/pipelinegen`: a copy of the pinned pipelinegen, the only tool
   the step mounts, which makes the program run pipelinegen's batch;
 - `/ci/batches`: the suite's dealt batches, from the `plan` job;
-- `/ci/result` and `/ci/coverage`: links into the work directory, where
-  the batch's end reads them;
+- `/ci/result` and `/ci/coverage`: links to `.pipelinegen/batch/result`
+  and `.pipelinegen/batch/coverage` in the work directory, the step's
+  outputs `result` and `coverage`, where the batch's end reads them;
 - `/ci/source` is left to the program, which links it to the checkout.
 
 Its environment is the run's params for the suite (`{cache}` in one is
@@ -77,6 +78,18 @@ naming one is refused. A job one of whose steps or hooks holds a secret
 that writes runs only on a trusted worker, whatever its `needs`: every job
 the runner writes but `ci-build` does, the suites' batches too, as their
 end is a hook of theirs.
+
+The batch's end holds the tokens, so piperun runs it as a task of its own
+on a trusted worker, with a fresh checkout of the commit, the job's input
+`pipelinegen` (the dealt batches) and the step's outputs, each where the
+step had it. It is a pinned tool, `/piperun/tools/pipelinegen report
+batch-end`, with no shell, as piperun requires of a hook that holds a
+writing token in a pull request's build: pipelinegen takes the batch from
+the variable `PIPELINEGEN_BATCH_FROM` names, `PIPERUN_MATRIX_BATCH`
+(`PIPELINEGEN_BATCH=0` without a matrix), and `--source .` names the
+checkout as the tree the slices ran on, where the batch's journal names
+`/ci/source`. A batch pipelinegen didn't deal has nothing to end. This
+needs pipelinegen v0.13.0-rc.3 or later.
 
 Triggers follow the run's: a branch is a `git` trigger named `push`, and a
 continuous run adds `mode: continuous`; a timer is a `cron` trigger named

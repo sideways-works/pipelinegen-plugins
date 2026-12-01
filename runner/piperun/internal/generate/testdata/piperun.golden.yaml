@@ -140,10 +140,10 @@ pipelines:
         timeout: 50m
         matrix:
           batch:
+            - "0"
             - "1"
             - "2"
             - "3"
-            - "4"
         steps:
           - uses: git
           - name: go
@@ -158,8 +158,11 @@ pipelines:
               ci-golang: /ci/cache
             tools:
               - pipelinegen
+            outputs:
+              coverage: .pipelinegen/batch/coverage
+              result: .pipelinegen/batch/result
             shell: |
-              b=$((${PIPERUN_MATRIX_BATCH:-1} - 1))
+              b=${PIPERUN_MATRIX_BATCH:-0}
               if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
                 echo "pipelinegen dealt no batch $b: nothing to run"
                 exit 0
@@ -174,8 +177,19 @@ pipelines:
         hooks:
           always:
             - name: end of the batch
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - batch-end
+                - --batches
+                - pipelinegen/batches
+                - --result
+                - .pipelinegen/batch/result
+                - --source
+                - .
               image: golang
               env:
+                PIPELINEGEN_BATCH_FROM: PIPERUN_MATRIX_BATCH
                 PIPELINEGEN_PIPELINE_STEP: "1"
                 PIPELINEGEN_RUN: main
                 PIPELINEGEN_SUITE: go
@@ -188,19 +202,8 @@ pipelines:
                 PIPELINEGEN_STORE_TOKEN: github_store
               tools:
                 - pipelinegen
+              trust: pinned
               rerun: safe
-              shell: |
-                b=$((${PIPERUN_MATRIX_BATCH:-1} - 1))
-                if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
-                  echo "pipelinegen dealt no batch $b: nothing to run"
-                  exit 0
-                fi
-                w=$PWD
-                mkdir -p .pipelinegen/batch/result
-                ln -sfn "$w" .pipelinegen/batch/source
-                export PIPELINEGEN_BATCH="$b" PIPELINEGEN_TRIGGER="$w"
-                cd .pipelinegen/batch
-                exec /piperun/tools/pipelinegen report batch-end --batch "$b" --batches "$w"/pipelinegen/batches --root source
       plan:
         "on":
           - push
@@ -592,11 +595,14 @@ pipelines:
               ci-golang: /ci/cache
             tools:
               - pipelinegen
+            outputs:
+              coverage: .pipelinegen/batch/coverage
+              result: .pipelinegen/batch/result
             nested: true
             devices:
               - /dev/kvm
             shell: |
-              b=$((${PIPERUN_MATRIX_BATCH:-1} - 1))
+              b=${PIPERUN_MATRIX_BATCH:-0}
               if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
                 echo "pipelinegen dealt no batch $b: nothing to run"
                 exit 0
@@ -611,8 +617,19 @@ pipelines:
         hooks:
           always:
             - name: end of the batch
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - batch-end
+                - --batches
+                - pipelinegen/batches
+                - --result
+                - .pipelinegen/batch/result
+                - --source
+                - .
               image: golang
               env:
+                PIPELINEGEN_BATCH: "0"
                 PIPELINEGEN_PIPELINE_STEP: "1"
                 PIPELINEGEN_RUN: main
                 PIPELINEGEN_SUITE: sandboxes
@@ -625,19 +642,8 @@ pipelines:
                 PIPELINEGEN_STORE_TOKEN: github_store
               tools:
                 - pipelinegen
+              trust: pinned
               rerun: safe
-              shell: |
-                b=$((${PIPERUN_MATRIX_BATCH:-1} - 1))
-                if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
-                  echo "pipelinegen dealt no batch $b: nothing to run"
-                  exit 0
-                fi
-                w=$PWD
-                mkdir -p .pipelinegen/batch/result
-                ln -sfn "$w" .pipelinegen/batch/source
-                export PIPELINEGEN_BATCH="$b" PIPELINEGEN_TRIGGER="$w"
-                cd .pipelinegen/batch
-                exec /piperun/tools/pipelinegen report batch-end --batch "$b" --batches "$w"/pipelinegen/batches --root source
       web:
         "on":
           - push
@@ -698,8 +704,8 @@ pipelines:
         timeout: 65m
         matrix:
           batch:
+            - "0"
             - "1"
-            - "2"
         steps:
           - uses: git
           - name: web
@@ -716,9 +722,12 @@ pipelines:
               ci-node: /ci/cache
             tools:
               - pipelinegen
+            outputs:
+              coverage: .pipelinegen/batch/coverage
+              result: .pipelinegen/batch/result
             nested: true
             shell: |
-              b=$((${PIPERUN_MATRIX_BATCH:-1} - 1))
+              b=${PIPERUN_MATRIX_BATCH:-0}
               if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
                 echo "pipelinegen dealt no batch $b: nothing to run"
                 exit 0
@@ -733,8 +742,19 @@ pipelines:
         hooks:
           always:
             - name: end of the batch
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - batch-end
+                - --batches
+                - pipelinegen/batches
+                - --result
+                - .pipelinegen/batch/result
+                - --source
+                - .
               image: golang
               env:
+                PIPELINEGEN_BATCH_FROM: PIPERUN_MATRIX_BATCH
                 PIPELINEGEN_PIPELINE_STEP: "1"
                 PIPELINEGEN_RUN: main
                 PIPELINEGEN_SUITE: web
@@ -747,19 +767,8 @@ pipelines:
                 PIPELINEGEN_STORE_TOKEN: github_store
               tools:
                 - pipelinegen
+              trust: pinned
               rerun: safe
-              shell: |
-                b=$((${PIPERUN_MATRIX_BATCH:-1} - 1))
-                if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
-                  echo "pipelinegen dealt no batch $b: nothing to run"
-                  exit 0
-                fi
-                w=$PWD
-                mkdir -p .pipelinegen/batch/result
-                ln -sfn "$w" .pipelinegen/batch/source
-                export PIPELINEGEN_BATCH="$b" PIPELINEGEN_TRIGGER="$w"
-                cd .pipelinegen/batch
-                exec /piperun/tools/pipelinegen report batch-end --batch "$b" --batches "$w"/pipelinegen/batches --root source
       deploy:
         after: [go, web]
         if: 'trigger.branch == "main" && !trigger.change'
@@ -864,10 +873,10 @@ pipelines:
         timeout: 50m
         matrix:
           batch:
+            - "0"
             - "1"
             - "2"
             - "3"
-            - "4"
         steps:
           - uses: git
           - name: go
@@ -881,8 +890,11 @@ pipelines:
               ci-golang: /ci/cache
             tools:
               - pipelinegen
+            outputs:
+              coverage: .pipelinegen/batch/coverage
+              result: .pipelinegen/batch/result
             shell: |
-              b=$((${PIPERUN_MATRIX_BATCH:-1} - 1))
+              b=${PIPERUN_MATRIX_BATCH:-0}
               if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
                 echo "pipelinegen dealt no batch $b: nothing to run"
                 exit 0
@@ -897,8 +909,19 @@ pipelines:
         hooks:
           always:
             - name: end of the batch
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - batch-end
+                - --batches
+                - pipelinegen/batches
+                - --result
+                - .pipelinegen/batch/result
+                - --source
+                - .
               image: golang
               env:
+                PIPELINEGEN_BATCH_FROM: PIPERUN_MATRIX_BATCH
                 PIPELINEGEN_PIPELINE_STEP: "1"
                 PIPELINEGEN_RUN: nightly
                 PIPELINEGEN_SUITE: go
@@ -911,19 +934,8 @@ pipelines:
                 PIPELINEGEN_STORE_TOKEN: github_store
               tools:
                 - pipelinegen
+              trust: pinned
               rerun: safe
-              shell: |
-                b=$((${PIPERUN_MATRIX_BATCH:-1} - 1))
-                if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
-                  echo "pipelinegen dealt no batch $b: nothing to run"
-                  exit 0
-                fi
-                w=$PWD
-                mkdir -p .pipelinegen/batch/result
-                ln -sfn "$w" .pipelinegen/batch/source
-                export PIPELINEGEN_BATCH="$b" PIPELINEGEN_TRIGGER="$w"
-                cd .pipelinegen/batch
-                exec /piperun/tools/pipelinegen report batch-end --batch "$b" --batches "$w"/pipelinegen/batches --root source
       plan:
         "on":
           - nightly

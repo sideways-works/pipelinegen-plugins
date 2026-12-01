@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -129,7 +130,8 @@ func TestPiperunValidatesTheFile(t *testing.T) {
 	}
 }
 
-// A suite's batches are a matrix of its parallel batches (4 unless set, no matrix for one) whose step
+// A suite's batches are a matrix of its parallel batches (4 unless set, no matrix for one), numbered
+// from 0 as pipelinegen numbers them, whose step
 // ends running the CI program on the batch pipelinegen dealt it, and the suite's last job, named after
 // the suite, waits for the batches however they ended.
 func TestEverySuiteRunsInItsBatches(t *testing.T) {
@@ -155,7 +157,7 @@ func TestEverySuiteRunsInItsBatches(t *testing.T) {
 			n := cmp.Or(parallel[rs.Suite], defaultParallel)
 
 			var want []string
-			for i := 1; i <= n && n > 1; i++ {
+			for i := 0; i < n && n > 1; i++ {
 				want = append(want, strconv.Itoa(i))
 			}
 
@@ -185,6 +187,42 @@ func TestEverySuiteRunsInItsBatches(t *testing.T) {
 
 			if run := end.Steps[len(end.Steps)-1].Run; !slices.Equal(run[:3], []string{tools + toolPipelinegen, "report", "suite"}) {
 				t.Errorf("%s/%s: the suite's last job runs %v", r.Name, rs.Suite, run)
+			}
+		}
+	}
+}
+
+// A batch's end is a hook piperun runs as a task of its own, with the step's outputs put back where
+// the step left them beside a fresh checkout, and in a pull request's build only as a pinned tool: it
+// runs pipelinegen with no shell, naming the batch by the matrix's variable and the checkout as the
+// slices' tree.
+func TestABatchEndsInAPinnedHookFromTheStepsOutputs(t *testing.T) {
+	s, set := fixture(t)
+	f, _ := generated(t, s, set)
+
+	for _, r := range s.Runs {
+		for _, rs := range r.Suites {
+			job := f.Pipelines[r.Name].Jobs[rs.Suite+batchesSuffix]
+			st := job.Steps[len(job.Steps)-1]
+
+			if want := map[string]string{"result": ".pipelinegen/batch/result", "coverage": ".pipelinegen/batch/coverage"}; !maps.Equal(st.Outputs, want) {
+				t.Errorf("%s/%s: the step's outputs are %v, want %v", r.Name, rs.Suite, st.Outputs, want)
+			}
+
+			if job.Hooks == nil || len(job.Hooks.Always) != 1 {
+				t.Fatalf("%s/%s: hooks %+v", r.Name, rs.Suite, job.Hooks)
+			}
+
+			end := job.Hooks.Always[0]
+			want := []string{"/piperun/tools/pipelinegen", "report", "batch-end", "--batches", "pipelinegen/batches", "--result", ".pipelinegen/batch/result", "--source", "."}
+
+			if !slices.Equal(end.Run, want) || end.Shell != "" || end.Trust != trustPinned {
+				t.Errorf("%s/%s: the batch's end runs %v, shell %q, trust %q", r.Name, rs.Suite, end.Run, end.Shell, end.Trust)
+			}
+
+			batch := map[bool][2]string{true: {"PIPELINEGEN_BATCH_FROM", "PIPERUN_MATRIX_BATCH"}, false: {"PIPELINEGEN_BATCH", "0"}}[job.Matrix != nil]
+			if end.Env[batch[0]] != batch[1] {
+				t.Errorf("%s/%s: the batch's end has %s=%q, want %q", r.Name, rs.Suite, batch[0], end.Env[batch[0]], batch[1])
 			}
 		}
 	}

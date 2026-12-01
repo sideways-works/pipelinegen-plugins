@@ -36,6 +36,12 @@ const (
 	program    = "./" + dirProgram + "/" + outProgram
 )
 
+// A batch step's outputs, under batchDir: what its end, a hook, reads back in a task of its own.
+const (
+	outResult   = "result"
+	outCoverage = "coverage"
+)
+
 // The program's task directory in a batch's step, and its cache inside it: a cache per image for the
 // batches, Bazel's own for ci-build alone. Each stays on the worker that filled it rather than going
 // to the blob store, as build caches are large and cheap to fill again where they are missing.
@@ -97,6 +103,8 @@ const (
 	envRecord   = "PIPELINEGEN_RECORD"
 	envRunFile  = "PIPELINEGEN_RUN_FILE"
 	envBatch    = "PIPELINEGEN_BATCH"
+	envFrom     = "PIPELINEGEN_BATCH_FROM"
+	envMatrix   = "PIPERUN_MATRIX_BATCH"
 	envOneToken = "GITHUB_TOKEN" //nolint:gosec // a variable's name, not a credential
 )
 
@@ -727,12 +735,13 @@ func (g *gen) batches(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSu
 		},
 		Timeout: duration(rs.Minutes + g.stepMinutes()),
 		Steps:   []Step{{Uses: "git"}, run},
-		Hooks:   &Hooks{Always: []Step{g.batchEnd(r.Name, su.Name)}},
+		Hooks:   &Hooks{Always: []Step{g.batchEnd(r.Name, su.Name, n > 1)}},
 	}
 
+	// the matrix numbers the batches as pipelinegen does, from 0
 	if n > 1 {
 		job.Matrix = map[string][]string{matrixKey: {}}
-		for i := 1; i <= n; i++ {
+		for i := range n {
 			job.Matrix[matrixKey] = append(job.Matrix[matrixKey], strconv.Itoa(i))
 		}
 	}
@@ -740,10 +749,10 @@ func (g *gen) batches(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSu
 	return job, nil
 }
 
-// batchIndex is pipelinegen's number of the step's batch: the matrix numbers from 1, pipelinegen's
-// batches from 0. A batch past those pipelinegen dealt has nothing to run.
+// batchIndex is pipelinegen's number of the step's batch, its matrix value, 0 without a matrix. A
+// batch past those pipelinegen dealt has nothing to run.
 var batchIndex = []string{
-	`b=$((${PIPERUN_MATRIX_` + strings.ToUpper(matrixKey) + `:-1} - 1))`,
+	`b=${` + envMatrix + `:-0}`,
 	`if [ ! -f ` + dealtInput + `/batches/"$b"/slices.json ]; then`,
 	`  echo "pipelinegen dealt no batch $b: nothing to run"`,
 	`  exit 0`,
@@ -753,8 +762,9 @@ var batchIndex = []string{
 // batchStep runs the step's batch through the CI program, as a Concourse task file's batch runs: the
 // program finds pipelinegen at <task dir>/tools/pipelinegen, the dealt batches at batches/ and the
 // tree at source/ (its own link to the checkout), and calls pipelinegen's slice setup-end, list, start
-// and end. The task directory's result and coverage are links into the work directory, which the
-// batch's end, a hook of the job, reads. The step runs the commit's code, so it holds no token.
+// and end. The task directory's result and coverage are links into the work directory, the step's
+// outputs, which the batch's end, a hook of the job, reads. The step runs the commit's code, so it
+// holds no token.
 func (g *gen) batchStep(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuite) (Step, error) {
 	env := map[string]string{}
 
@@ -801,25 +811,32 @@ func (g *gen) batchStep(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.Spec
 		// a suite that runs containers of its own nests them, never privileged
 		Nested:  su.Privileged,
 		Devices: g.set.Devices[su.Name],
+		Outputs: map[string]string{outResult: batchDir + "/" + outResult, outCoverage: batchDir + "/" + outCoverage},
 		Shell:   lines(sh...),
 	}, nil
 }
 
 // batchEnd is pipelinegen's report batch-end for the job's batch, as the Concourse runner's batch's
-// ensure, and a hook that runs however the batch's step ended: in the batch's result laid out as the
-// task directory was, with the dealt batches and the checkout as its tree, it writes how each slice
-// ended, and fails when one didn't pass.
-func (g *gen) batchEnd(run, suite string) Step {
+// ensure, and a hook that runs however the batch's step ended. piperun runs a hook that holds a
+// writing token as a task of its own, with a fresh checkout, the job's inputs and the batch's outputs
+// where the step had them, and in a pull request's build only a pinned tool: so the end names the
+// batch by the variable that holds it and the tree the slices ran on, where the batch's journal
+// names the task directory's. It writes how each slice ended, says a batch pipelinegen didn't deal
+// has nothing to end, and fails when a slice didn't pass.
+func (g *gen) batchEnd(run, suite string, matrix bool) Step {
 	st := g.own(run, suite)
 	st.Name = "end of the batch"
-	st.Shell = lines(slices.Concat(batchIndex, []string{
-		`w=$PWD`,
-		"mkdir -p " + batchDir + "/result",
-		`ln -sfn "$w" ` + batchDir + "/source",
-		`export ` + envBatch + `="$b" ` + envTrigger + `="$w"`,
-		"cd " + batchDir,
-		`exec ` + tools + toolPipelinegen + ` report batch-end --batch "$b" --batches "$w"/` + dealtInput + `/batches --root source`,
-	})...)
+	st.Run = []string{
+		tools + toolPipelinegen, "report", "batch-end", "--batches", dealtInput + "/batches",
+		"--result", batchDir + "/" + outResult, "--source", ".",
+	}
+	st.Trust = trustPinned
+
+	if matrix {
+		st.Env[envFrom] = envMatrix
+	} else {
+		st.Env[envBatch] = "0"
+	}
 
 	return st
 }
