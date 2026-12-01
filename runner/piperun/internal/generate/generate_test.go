@@ -241,7 +241,30 @@ func hooksOf(j Job) []Step {
 		return nil
 	}
 
-	return j.Hooks.Always
+	return slices.Concat(j.Hooks.Failed, j.Hooks.Stopped, j.Hooks.Always)
+}
+
+// A plan job that failed or was stopped ends every suite of its run, so no status it posted stays
+// pending: no suite's job starts after it.
+func TestAFailedOrStoppedPlanEndsEverySuite(t *testing.T) {
+	s, set := fixture(t)
+	f, _ := generated(t, s, set)
+
+	for _, r := range s.Runs {
+		h := f.Pipelines[r.Name].Jobs[jobPlan].Hooks
+		if h == nil || len(h.Failed) != len(r.Suites) || !slices.EqualFunc(h.Failed, h.Stopped, func(a, b Step) bool { return slices.Equal(a.Run, b.Run) }) {
+			t.Fatalf("%s: plan hooks %+v", r.Name, h)
+		}
+
+		for i, rs := range r.Suites {
+			st := h.Failed[i]
+			want := []string{tools + toolPipelinegen, "report", "suite", "--root", ".", "--batches", dealtDir + "/" + rs.Suite + "/batches"}
+
+			if !slices.Equal(st.Run, want) || st.Env[envSuite] != rs.Suite || st.Trust != trustPinned || st.Secrets["PIPELINEGEN_REPORT_TOKEN"] == "" {
+				t.Errorf("%s: the end of %s after a failed plan: %+v", r.Name, rs.Suite, st)
+			}
+		}
+	}
 }
 
 // A run that hands commits on starts a suite's jobs only when its plan handed this one on; every run

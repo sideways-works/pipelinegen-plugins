@@ -364,8 +364,9 @@ func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
 	values := map[string]string{"handoff": "the hand-off"}
 
 	var (
-		errs  []error
-		deals []Step
+		errs   []error
+		deals  []Step
+		suites []string
 	)
 
 	for _, rs := range r.Suites {
@@ -390,6 +391,7 @@ func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
 		}
 
 		deals = append(deals, deal)
+		suites = append(suites, su.Name)
 		p.Jobs[su.Name+batchesSuffix] = batches
 		p.Jobs[su.Name] = end
 	}
@@ -398,7 +400,7 @@ func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
 		return Pipeline{}, err
 	}
 
-	p.Jobs[jobPlan] = g.plan(r, trigName, deals)
+	p.Jobs[jobPlan] = g.plan(r, trigName, deals, suites)
 
 	return p, nil
 }
@@ -453,7 +455,12 @@ func (g *gen) own(run, suite string) Step {
 // plan is the run's planning job: the commit planned in one step, as the Concourse runner plans a
 // branch's, then each suite's gate and batches dealt once, so every batch of the suite runs the same
 // share whenever it starts.
-func (g *gen) plan(r plugin.SpecRun, trigger string, deals []Step) Job {
+//
+// A plan job that failed or was stopped ends each suite of the run, as the Concourse runner's
+// report-error does for a suite job that broke or was aborted: report suite closes the statuses the
+// plan left pending with the reason, here that the suite's start never finished, as no suite job of
+// the run starts after it.
+func (g *gen) plan(r plugin.SpecRun, trigger string, deals []Step, suites []string) Job {
 	g.cachePlan()
 
 	st := g.own(r.Name, "")
@@ -476,11 +483,27 @@ func (g *gen) plan(r plugin.SpecRun, trigger string, deals []Step) Job {
 		st.Values = map[string]Value{"handoff": {Type: "list", From: "file", Path: handoffDir + "/gate.json"}}
 	}
 
+	ends := make([]Step, 0, len(suites))
+	for _, suite := range suites {
+		ends = append(ends, g.reportSuite(r.Name, suite, dealtDir+"/"+suite+"/batches"))
+	}
+
 	return Job{
 		On: []string{trigger}, Needs: g.set.Planner.Needs,
 		Timeout: duration(g.planMinutes() + g.stepMinutes()),
 		Steps:   append([]Step{{Uses: "git"}, st}, deals...),
+		Hooks:   &Hooks{Failed: ends, Stopped: ends},
 	}
+}
+
+// reportSuite is pipelinegen's report suite: the suite's end and status from the batches dir dealt it.
+func (g *gen) reportSuite(run, suite, batches string) Step {
+	st := g.own(run, suite)
+	st.Name = "end of " + suite
+	st.Run = []string{tools + toolPipelinegen, "report", "suite", "--root", ".", "--batches", batches}
+	st.Trust = trustPinned
+
+	return st
 }
 
 func (g *gen) cachePlan() {
@@ -806,10 +829,7 @@ func (g *gen) batchEnd(run, suite string) Step {
 // fails when the suite didn't pass, so a job after the suite waits for its pass. A run that hands
 // commits on ends a suite only when the plan handed this one on.
 func (g *gen) end(r plugin.SpecRun, suite, trigger string) Job {
-	st := g.own(r.Name, suite)
-	st.Name = "end of " + suite
-	st.Run = []string{tools + toolPipelinegen, "report", "suite", "--root", ".", "--batches", dealtInput + "/batches"}
-	st.Trust = trustPinned
+	st := g.reportSuite(r.Name, suite, dealtInput+"/batches")
 
 	job := Job{
 		On: []string{trigger}, After: []After{{Job: jobPlan}, {Job: suite + batchesSuffix, When: whenEnded}},

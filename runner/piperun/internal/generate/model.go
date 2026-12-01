@@ -70,10 +70,13 @@ type Job struct {
 	Retry  *Retry              `yaml:"retry,omitempty"`
 }
 
-// Hooks are steps run as the job ends, in its work directory: Always however it ended. A failing
-// hook turns a job that passed into a failed one.
+// Hooks are steps run as the job ends: Failed when a step failed or errored, Stopped when a person
+// stopped the build while the job ran, Always however it ended. A failing hook turns a job that
+// passed into a failed one.
 type Hooks struct {
-	Always []Step `yaml:"always,omitempty"`
+	Failed  []Step `yaml:"failed,omitempty"`
+	Stopped []Step `yaml:"stopped,omitempty"`
+	Always  []Step `yaml:"always,omitempty"`
 }
 
 // After is a node to wait for: by its name alone it must pass; with When "ended" it need only end,
