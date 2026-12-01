@@ -167,6 +167,11 @@ not do what the config says:
   batch prepares and runs in one step;
 - a suite whose `parallel` is above 64, the most a piperun matrix runs.
 
+A suite whose `batches` or `batch_minutes` makes pipelinegen deal more
+batches than its `parallel` can't be told from the spec, which carries
+`parallel` alone: the `plan` job's dealing fails for it, saying so, rather
+than leave the batches past the matrix unrun.
+
 The suites' packages and cached images are left to the CI program: the
 runner doesn't report `packages`, and pipelinegen says so.
 
