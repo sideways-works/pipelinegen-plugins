@@ -6,10 +6,11 @@ only the test slices a change can break. It turns the runs and suites of a
 repository's `pipelinegen.yaml` into that repository's `piperun.yaml`
 (format 2), one pipeline per run. `pipelinegen pipeline` calls it.
 
-Each pipeline builds the repository's CI program once and runs every suite
-through it, in as many batches as the suite's `parallel`. The program
-deals the suite's slices into the batches and runs each batch's share, so
-the file never names a slice.
+The file is static: the slices a run selects never appear in it. Each
+build plans its commit with pipelinegen, which deals each suite's selected
+slices into batches; a matrix of each suite's batches runs them through
+the repository's CI program, and pipelinegen writes the records and the
+commit statuses, under its own contexts, as it does on Concourse.
 
 ```mermaid
 flowchart LR
@@ -17,7 +18,9 @@ flowchart LR
   core -- "spec" --> runner[piperun-runner]
   include["the include fragment"] --> runner
   runner -- "piperun.yaml" --> ci[piperun]
-  ci -- "ci batch &lt;suite&gt; --of N --index I" --> program["the CI program"]
+  ci -- "plan, tree, batches, report batch-end, report suite" --> core
+  ci -- "ci batch &lt;suite&gt; /ci" --> program["the CI program"]
+  program -- "slice setup-end, list, start, end" --> core
 ```
 
 ## What it writes
@@ -27,34 +30,59 @@ For each run, a pipeline with one trigger and these jobs, each starting
 
 | Job | What it runs |
 |---|---|
+| `plan` | `pipelinegen plan` for the commit, in one step as the Concourse runner plans a branch's; for a branch or continuous run with `--gate`, so the commit is handed on only when this build wrote its plan, and a commit planned before starts no suite. Then, per suite, a step that deals it as the Concourse runner's `start` task: `tree` writes the suite's gate, and when it is open `batches` deals the selected slices, once for every batch. Each suite's dealing is an output named after the suite. |
 | `ci-build` | The CI program's Bazel target, built with the pinned Bazelisk in a cache of its own (`ci-bazel`), and handed on as the output `ci` (the directory `ci-bin`) |
-| `<suite>` | `after: [ci-build]`, with `ci-build/ci` as its input `ci-bin`: a `matrix` of the suite's batches, `batch: ["1", ..., "N"]` for its `parallel` N (4 unless set; no matrix for one). Each batch's one step runs `./ci-bin/ci batch "$SUITE" /ci --of "$BATCHES" --index "${PIPERUN_MATRIX_BATCH:-1}"` |
+| `<suite>-batches` | After `plan` and `ci-build`, and only when the suite's gate is open (`if: values.plan.gate_<suite>.length > 0`): a `matrix` of the suite's batches, `batch: ["1", ..., "N"]` for its `parallel` N (4 unless set; no matrix for one). Its step runs pipelinegen's batch `PIPERUN_MATRIX_BATCH - 1` through the CI program, `./ci-bin/ci batch <suite> /ci`; a batch past those pipelinegen dealt ends at once. An `always` hook runs `pipelinegen report batch-end` for the batch, however the step ended. |
+| `<suite>` | After `plan` and the suite's batches however they ended (`when: ended`): `pipelinegen report suite`, which writes the suite's end and status, and fails when the suite didn't pass. A branch or continuous run ends a suite only when the plan handed the commit on. |
 
-A suite's job is named after the suite, so a job of the include file
-waits for a suite as `after: [<suite>]`. Each piperun step is a container
-of its own, with only the work directory and the caches kept between
-steps, so a batch prepares and runs its slices in one step. Its
-environment is the run's params for the suite, `SUITE` and `BATCHES`, and
-its secrets are the suite's prepare and batch secrets. It mounts the cache
-of its image, `ci-<image>`, at `/ci/cache`, the CI program's task
-directory being `/ci`; `{cache}` in a param is that cache. Every cache
-stays on the worker that filled it (`shared: false`) rather than going to
-the blob store.
+A suite's last job is named after the suite, so a job of the include file
+waits for a suite as `after: [<suite>]`, and starts only once the suite
+passed.
 
-A suite that is `privileged` in `pipelinegen.yaml` runs containers of its
-own, so its step is `nested: true`, never privileged; a suite the config's
-`devices` names opens those devices, such as `/dev/kvm`.
+### A batch's step
+
+Each piperun step is a container of its own, with only the work directory
+and the caches kept between steps, so a batch prepares and runs its slices
+in one step, through the CI program. The step lays out the program's task
+directory `/ci` as a Concourse task file's batch has it:
+
+- `/ci/cache`: the cache of the suite's image, `ci-<image>`;
+- `/ci/tools/pipelinegen`: a copy of the pinned pipelinegen, the only tool
+  the step mounts, which makes the program run pipelinegen's batch;
+- `/ci/batches`: the suite's dealt batches, from the `plan` job;
+- `/ci/result` and `/ci/coverage`: links into the work directory, where
+  the batch's end reads them;
+- `/ci/source` is left to the program, which links it to the checkout.
+
+Its environment is the run's params for the suite (`{cache}` in one is
+`/ci/cache`), the suite's prepare and batch secrets, and pipelinegen's
+`PIPELINEGEN_RUN`, `PIPELINEGEN_SUITE`, `PIPELINEGEN_BATCH`,
+`PIPELINEGEN_RECORD` and `PIPELINEGEN_RUN_FILE`. It runs the commit's code,
+so it holds no token. A suite that is `privileged` in `pipelinegen.yaml`
+runs containers of its own, so its step is `nested: true`, never
+privileged; a suite the config's `devices` names opens those devices, such
+as `/dev/kvm`.
+
+### Tokens
+
+pipelinegen's own steps (the plan, the dealing, the batches' ends and the
+suites' ends) run in the planner's image and hold the run's tokens as the
+Concourse runner gives them: one token for every purpose as
+`GITHUB_TOKEN`, or each purpose's own as `PIPELINEGEN_<PURPOSE>_TOKEN`,
+with each purpose's ssh key, a store plugin's writing key, and, for the
+plan alone, the plans bucket's key. Every one but the read purpose's is
+declared `writes: true`, so only a trusted build on a trusted worker opens
+it. No step that runs the commit's code holds one, and a suite secret
+naming one is refused.
 
 Triggers follow the run's: a branch is a `git` trigger named `push`, and a
 continuous run adds `mode: continuous`; a timer is a `cron` trigger named
 after the run, at its start with its stop as the window (piperun builds a
 commit only once, so an unchanged commit isn't run again); a manual run is
-`manual`. Every job has a time limit: a suite's minutes in the run, and
-`program.minutes` (else the plan's limit) for `ci-build`.
-
-No step the runner writes holds a secret that writes: each runs the
-commit's code. The include file may add a job that does, as a job that
-moves a branch once the suites passed.
+`manual`. Every job has a time limit: `plan` the plan's limit and the
+steps' (`limits.plan` and `limits.steps`), `ci-build` `program.minutes`
+(else the plan's limit), a suite's batches its minutes in the run and the
+steps' limit, a suite's end the steps' limit.
 
 ## The config
 
@@ -77,6 +105,7 @@ plugins:
         target: //ci
         image: golang
         bazelisk: {version: v1.30.0, sha256: <sha256 of bazelisk-linux-amd64>}
+      planner: {image: golang, needs: "w.labels.includes('trusted')"}
       needs: {default: "w.memory.total >= 8 * GiB", e2e: "w.memory.total >= 16 * GiB"}
       devices: {sandboxes: [/dev/kvm]}
       secrets: {from: sealed}
@@ -86,51 +115,49 @@ plugins:
 | Key | What it is |
 |---|---|
 | `resource` | The repository's `git` resource: its `name` (default `source`), `remote`, and the `credential` secret piperun clones with |
-| `images` | The images steps run in, by the names the suites' `image` and the program give, each with its `ref` and `digest` |
+| `images` | The images steps run in, by the names the suites' `image`, the program and the planner give, each with its `ref` and `digest` |
 | `program.target` | The CI program's Bazel label, such as `//ci`. Required |
 | `program.image` | The image `ci-build` runs in, one of `images`. Required |
 | `program.needs` | `ci-build`'s `needs` rule |
-| `program.minutes` | `ci-build`'s time limit; the plan's limit (`limits.plan`) when left out |
-| `program.bazelisk` | The Bazelisk release `ci-build` runs, `version` and the sha256 of its `bazelisk-linux-amd64`; without it, the spec's Bazelisk pin, which must then give the binary's sha256 |
-| `needs` | piperun's `needs` rule per suite, `default` for the rest |
-| `devices` | Per suite, the devices its step opens without privilege: `/dev/kvm`, `/dev/fuse` or `/dev/net/tun` |
+| `program.minutes` | `ci-build`'s time limit; the plan's limit when left out |
+| `program.bazelisk` | The Bazelisk release `ci-build` and the plan run, `version` and the sha256 of its `bazelisk-linux-amd64`; without it, the spec's Bazelisk pin, which must then give the binary's sha256 |
+| `planner` | The `image` and `needs` rule of pipelinegen's own steps; the program's when left out |
+| `needs` | piperun's `needs` rule per suite's batches, `default` for the rest |
+| `devices` | Per suite, the devices its batches' step opens without privilege: `/dev/kvm`, `/dev/fuse` or `/dev/net/tun` |
 | `secrets.from` | Where piperun finds the secrets: `sealed` (the default), `env` or `file`; each secret's key is its var's name in `pipelinegen.yaml` |
 | `include` | A native `piperun.yaml` fragment of the repository's, relative to its root, merged into the file |
 
-The runner reads the config strictly: a key it doesn't know is an error.
+pipelinegen is the spec's pin: piperun fetches it from its GitHub release,
+`pipelinegen-linux-amd64`, by the pin's `sha256`; a pin by `sums` alone, by
+commit or by zip is refused. The runner reads the config strictly: a key
+it doesn't know is an error.
 
 ### The CI program
 
 The program is the repository's own: `ci-build` builds `program.target`
-with Bazel, and each batch runs it as
-
-```console
-./ci-bin/ci batch <suite> /ci --of <batches> --index <batch>
-```
-
-in the suite's image, at the checkout. The program finds the suite's
-slices from `pipelinegen.yaml`, deals them into `<batches>` batches as
-pipelinegen does, and prepares the suite and runs batch `<batch>`'s share,
-all in the one step; a batch whose share is empty should pass, as a
-suite may have fewer slices than batches.
+with Bazel, and each batch runs it as `./ci-bin/ci batch <suite> /ci` in
+the suite's image, at the checkout. With pipelinegen at
+`/ci/tools/pipelinegen` the program runs pipelinegen's batch as a Concourse
+task file does: `slice setup-end` once its set-up is done, `slice list`,
+and `slice start` and `slice end` around each slice, writing each slice's
+result under `/ci/result`.
 
 ### The include
 
 The fragment is a `piperun.yaml` of its own (`version: 2`) holding what the
-repository's CI has beside its suites. It merges into the file: a mapping
-merges key by key, a key only the fragment sets is added, and a key both
-set must hold the same value, or the runner refuses the file. So the
-fragment may repeat an image or a secret the file declares, and add keys
-to what the runner writes (an `if` or `hooks` to a suite's job, say), but
-not change a key the runner set. It must be inside the repository, and may
-not use YAML merge keys (`<<`).
+repository's CI has beside its suites, such as a job after the suites'
+last jobs, or a `notify` under contexts of its own. It merges into the
+file: a mapping merges key by key, a key only the fragment sets is added,
+and a key both set must hold the same value, or the runner refuses the
+file. So the fragment may repeat an image or a secret the file declares,
+and add keys to what the runner writes (an `if` or `hooks` to a suite's
+job, say), but not change a key the runner set. It must be inside the
+repository, and may not use YAML merge keys (`<<`).
 
 ## What can't run on piperun yet
 
-pipelinegen's selection, its statuses and its records don't run on
-piperun: every slice of each suite runs, and the runner says so in a
-notice with the pipeline. The runner refuses these by name rather than
-write a pipeline that would not do what the config says:
+The runner refuses these by name rather than write a pipeline that would
+not do what the config says:
 
 - a pull request's or a forge's run;
 - a suite with whole-suite checks, which are Concourse tasks;
@@ -147,6 +174,6 @@ runner doesn't report `packages`, and pipelinegen says so.
 
 `go test ./...` checks the file against `testdata/piperun.golden.yaml`
 (`go test -update` writes it anew). With `piperun` on `PATH`, built from a
-piperun that reads format 2 and `nested`, the tests also run
+piperun that reads format 2, `nested` and job hooks, the tests also run
 `piperun validate` on the file, with the include merged in and without;
 without it they skip that check.
