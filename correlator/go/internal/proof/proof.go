@@ -73,7 +73,8 @@ type SuiteReport struct {
 	Total int    `json:"total"`
 	// Release, ReleaseGo and Outside are the slices the release selected:
 	// all of them, those with a Go reason, those with a reason outside Go
-	// (a Bazel target, another plugin's unit, no recording).
+	// (a Bazel target, another plugin's unit, no recording, a recording a
+	// correlator couldn't tell about).
 	Release   int `json:"release"`
 	ReleaseGo int `json:"release_go"`
 	Outside   int `json:"outside"`
@@ -151,16 +152,7 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	rep.CannotTell = slices.Compact(rep.CannotTell)
 
 	for _, sl := range ss {
-		r := SliceResult{Suite: sl.Suite, Slice: sl.Name, On: map[string][]string{}, Off: map[string][]string{}}
-		r.Release, r.Outside = pl.reasons(sl.Suite, sl.Name)
-
-		for i, s := range sides {
-			roots := s.roots(sl)
-			reach(s, roots, on, changedOn, i, r.On)
-			reach(s, roots, off, changedOff, i, r.Off)
-		}
-
-		rep.Slices = append(rep.Slices, r)
+		rep.Slices = append(rep.Slices, walk(pl, sides, sl, [2]map[string]bool{on, off}, [2]map[string]bool{changedOn, changedOff}))
 	}
 
 	rep.Suites = summarise(pl, rep.Slices)
@@ -174,6 +166,30 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 	}
 
 	return rep, nil
+}
+
+// walk is one slice: the release's reasons, and the changed nodes it reaches
+// with the narrowing on and off, given the narrowings in force and the
+// changed nodes of each.
+func walk(pl *plan, sides [2]*side, sl recorded, inForce, changed [2]map[string]bool) SliceResult {
+	r := SliceResult{Suite: sl.Suite, Slice: sl.Name, On: map[string][]string{}, Off: map[string][]string{}}
+	r.Release, r.Outside = pl.reasons(sl.Suite, sl.Name)
+
+	if by := pl.cannotTell(sl.Suite, sl.Name); len(by) > 0 {
+		// The planner binds the slice to everything and keeps its list from before: a walk of
+		// that list would measure nothing the narrowing decides.
+		r.Release, r.Outside = nil, []string{"cannot-tell: " + strings.Join(by, ", ") + "; its list is from before"}
+
+		return r
+	}
+
+	for i, s := range sides {
+		roots := s.roots(sl)
+		reach(s, roots, inForce[0], changed[0], i, r.On)
+		reach(s, roots, inForce[1], changed[1], i, r.Off)
+	}
+
+	return r
 }
 
 type unit struct{ digest, file string }
@@ -486,7 +502,14 @@ func readLists(dir string) ([]recorded, error) {
 
 type plan struct {
 	Narrowing int `json:"narrowing"`
-	Suites    []struct {
+	Lists     struct {
+		// CannotTell are, by `<suite>/<slice>`, the slices whose last recording a correlator
+		// couldn't tell about.
+		CannotTell map[string][]struct {
+			Plugin string `json:"plugin"`
+		} `json:"cannot_tell"`
+	} `json:"lists"`
+	Suites []struct {
 		Suite    string `json:"suite"`
 		Selected []struct {
 			Name  string `json:"name"`
@@ -512,6 +535,21 @@ func readPlan(path string) (*plan, error) {
 	}
 
 	return &p, nil
+}
+
+// cannotTell names the plugins that couldn't tell about a slice's last
+// recording, as the plan's lists mark it.
+func (p *plan) cannotTell(suite, name string) []string {
+	marks := p.Lists.CannotTell[suite+"/"+name]
+
+	by := make([]string, 0, len(marks))
+	for _, m := range marks {
+		by = append(by, m.Plugin)
+	}
+
+	slices.Sort(by)
+
+	return slices.Compact(by)
 }
 
 // goReason tells whether a reason of the plan comes from the Go plugins. A

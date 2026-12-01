@@ -65,25 +65,7 @@ const release = `{"narrowing": 2, "suites": [
 // the new method's link from the type's declaration isn't followed, and its
 // target is a change of its own.
 func TestTheWalkMeasuresANarrowingAgainstTheRelease(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-
-	repo := t.TempDir()
-	for rel, src := range shop {
-		write(t, repo, rel, src)
-	}
-
-	git(t, repo, "init", "-q", "-b", "main")
-	git(t, repo, "add", "-A")
-	git(t, repo, "commit", "-q", "-m", "base")
-	base := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
-
-	write(t, repo, "orders/orders.go", strings.Replace(shop["orders/orders.go"], "Order{Cents: c}", "Order{Cents: c + 0}", 1))
-	write(t, repo, "orders/summary.go", "package orders\n\nfunc (o Order) Summary() string { return \"order\" }\n")
-	git(t, repo, "add", "-A")
-	git(t, repo, "commit", "-q", "-m", "head")
-	head := strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+	repo, base, head := shopChange(t)
 
 	lists := t.TempDir()
 	write(t, lists, "go/orders/create_test.go.txt", "go:orders#func:Create\ngo:orders#method:Order.Price\n")
@@ -140,6 +122,72 @@ func TestTheWalkMeasuresANarrowingAgainstTheRelease(t *testing.T) {
 	if !strings.Contains(out.String(), "go: 2 slices; the release selected 2 (2 for a Go reason, 0 for a reason outside Go)") {
 		t.Errorf("report:\n%s", out.String())
 	}
+}
+
+// A slice whose last recording a correlator couldn't tell about keeps its
+// list from before, and the release binds it to everything: the walk counts
+// it outside Go and walks none of its list, which still runs Create.
+func TestASliceACorrelatorCouldntTellAboutCountsOutsideGo(t *testing.T) {
+	repo, base, head := shopChange(t)
+
+	lists := t.TempDir()
+	write(t, lists, "go/orders/create_test.go.txt", "go:orders#func:Create\n")
+	write(t, lists, "go/orders/old_test.go.txt", "go:orders#func:Create\n")
+
+	planFile := filepath.Join(t.TempDir(), "plan.json")
+	write(t, filepath.Dir(planFile), "plan.json", `{"narrowing": 2,
+ "lists": {"cannot_tell": {"go/orders/old_test.go": [{"plugin": "go-uses"}, {"plugin": "sql"}]}},
+ "suites": [{"suite": "go", "selected": [
+   {"name": "orders/create_test.go", "label": "c"},
+   {"name": "orders/old_test.go", "label": "o"}],
+  "untouched": [],
+  "reasons": {
+   "c": [{"kind": "executed", "what": "go:orders#func:Create"}],
+   "o": [{"kind": "everything", "what": "it has no recording yet, so it is bound to every unit the plugins list"}]}}]}`)
+
+	rep, err := Run(context.Background(), Options{Repo: repo, Base: base, Head: head, Lists: lists, Plan: planFile, Work: t.TempDir(), Cache: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	g := suite(t, rep, "go")
+	if g.Outside != 1 || g.Kept != 1 || g.ByCode != 1 || g.Off != 1 || len(g.OffOnly) != 0 || g.UnitsAgree != 1 {
+		t.Errorf("go: %+v, want the old test kept outside Go and the walk on create_test alone", g)
+	}
+
+	for _, r := range rep.Slices {
+		if r.Slice == "orders/old_test.go" && (len(r.On)+len(r.Off) != 0 || !slices.Equal(r.Outside, []string{"cannot-tell: go-uses, sql; its list is from before"})) {
+			t.Errorf("old test: %+v, want it unwalked, outside Go", r)
+		}
+	}
+}
+
+// shopChange commits the shop and a change of it: Create changes, and Order
+// gains a method no interface names.
+func shopChange(t *testing.T) (repo, base, head string) {
+	t.Helper()
+
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+
+	repo = t.TempDir()
+	for rel, src := range shop {
+		write(t, repo, rel, src)
+	}
+
+	git(t, repo, "init", "-q", "-b", "main")
+	git(t, repo, "add", "-A")
+	git(t, repo, "commit", "-q", "-m", "base")
+	base = strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+
+	write(t, repo, "orders/orders.go", strings.Replace(shop["orders/orders.go"], "Order{Cents: c}", "Order{Cents: c + 0}", 1))
+	write(t, repo, "orders/summary.go", "package orders\n\nfunc (o Order) Summary() string { return \"order\" }\n")
+	git(t, repo, "add", "-A")
+	git(t, repo, "commit", "-q", "-m", "head")
+	head = strings.TrimSpace(git(t, repo, "rev-parse", "HEAD"))
+
+	return repo, base, head
 }
 
 func suite(t *testing.T, rep *Report, name string) SuiteReport {
