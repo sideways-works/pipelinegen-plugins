@@ -129,8 +129,8 @@ func TestPiperunValidatesTheFile(t *testing.T) {
 	}
 }
 
-// Each suite's job is named after the suite and is a matrix of its batches, as many as the suite's
-// parallel (4 unless set), and each batch's step is told its suite and how many batches there are.
+// A suite's job carries the suite's name, fans out to one matrix value per batch (the suite's
+// parallel, else 4, and no matrix for one), and its step reads the suite and the batch count.
 func TestEverySuiteRunsInItsBatches(t *testing.T) {
 	s, set := fixture(t)
 	f, _ := generated(t, s, set)
@@ -174,8 +174,8 @@ func TestEverySuiteRunsInItsBatches(t *testing.T) {
 	}
 }
 
-// Only ci-build runs Bazel: it builds the program once a build and hands it on as an artifact, and
-// every suite's batch waits for it and runs that binary with no Bazel of its own.
+// The program is built by ci-build alone, in Bazel's cache, and reaches the suites as ci-build's
+// output; a suite's job waits for ci-build and its step mounts no tool and calls no Bazel.
 func TestBatchesRunTheProgramBuiltOnce(t *testing.T) {
 	s, set := fixture(t)
 	f, _ := generated(t, s, set)
@@ -270,6 +270,10 @@ func TestEveryJobStartsOnItsRunsTriggerWithATimeLimit(t *testing.T) {
 
 	if c := f.Pipelines["main"].Triggers["push"]; c.Uses != "git" || c.With["mode"] != "continuous" {
 		t.Fatalf("main trigger %+v", c)
+	}
+
+	if got := f.Pipelines["main"].Jobs["go"].Steps[1].Env["BAZELISK_HOME"]; got != "/ci/cache/bazelisk" {
+		t.Fatalf("go's BAZELISK_HOME %q: {cache} is the batch's cache", got)
 	}
 
 	if got := f.Pipelines["main"].Jobs["sandboxes"].Timeout; got != "4h" {

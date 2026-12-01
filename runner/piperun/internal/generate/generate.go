@@ -28,8 +28,8 @@ const (
 )
 
 // The program's task directory in a step, and its cache inside it: a cache per image for the
-// batches, Bazel's own for ci-build alone. Each is kept on its worker, not shared through the blob
-// store: gigabytes no other worker should fetch.
+// batches, Bazel's own for ci-build alone. Each stays on the worker that filled it rather than going
+// to the blob store, as build caches are large and cheap to fill again where they are missing.
 const (
 	taskDir    = "/ci"
 	cacheDir   = taskDir + "/cache"
@@ -402,7 +402,8 @@ func (g *gen) suite(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuit
 			return Job{}, fmt.Errorf("%w: %s: param %s is the runner's own, set for the CI program", ErrSpec, where, k)
 		}
 
-		env[k] = v
+		// {cache} is the batch's cache, as pipelinegen's drivers read it
+		env[k] = strings.ReplaceAll(v, "{cache}", cacheDir)
 	}
 
 	env[envSuite] = su.Name

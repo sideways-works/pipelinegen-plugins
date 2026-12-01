@@ -3,7 +3,7 @@
   "github": {"repository": "example/shop", "token_var": "github_store", "tokens": {"read": "github_read", "changes": "github_changes", "report": "github_report", "store": "github_store"}},
   "runs": [
     {"name": "main", "trigger": {"kind": "continuous", "branch": "main"},
-     "suites": [{"suite": "go", "records": true, "minutes": 30, "minutes_key": "suites.go.minutes"},
+     "suites": [{"suite": "go", "records": true, "minutes": 30, "minutes_key": "suites.go.minutes", "params": {"BAZELISK_HOME": "{cache}/bazelisk"}},
                 {"suite": "sandboxes", "records": true, "minutes": 240, "minutes_key": "suites.sandboxes.minutes"},
                 {"suite": "web", "records": true, "minutes": 45, "minutes_key": "suites.web.minutes", "params": {"NODE_OPTIONS": "--max-old-space-size=4096"}, "secrets": {"batch": {"API_KEY": "web_test_key"}}}]},
     {"name": "nightly", "trigger": {"kind": "timer", "branch": "main", "timer": {"start": "3:00", "stop": "4:00", "location": "Europe/Berlin"}},

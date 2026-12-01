@@ -86,6 +86,7 @@ pipelines:
             image: golang
             env:
               BATCHES: "4"
+              BAZELISK_HOME: /ci/cache/bazelisk
               SUITE: go
             caches:
               ci-golang: /ci/cache
