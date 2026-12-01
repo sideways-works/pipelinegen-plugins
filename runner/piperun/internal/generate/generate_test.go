@@ -281,7 +281,7 @@ func TestTheSuitesFollowThePlansGates(t *testing.T) {
 	for _, st := range main.Jobs[jobPlan].Steps[2:] {
 		deals++
 
-		if !strings.Contains(st.Shell, "handoff/gate.json") || !strings.Contains(st.Shell, " batches --run main ") {
+		if !strings.Contains(st.Shell, "handoff/gate.json") || !strings.Contains(st.Shell, " batches --run main ") || !strings.Contains(st.Shell, "more batches than the") {
 			t.Errorf("deal: %s", st.Shell)
 		}
 	}

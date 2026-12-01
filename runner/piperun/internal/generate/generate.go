@@ -632,13 +632,15 @@ func (g *gen) suite(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuit
 		return Step{}, Job{}, Job{}, fmt.Errorf("%s: %w", where, err)
 	}
 
-	return g.deal(r, su.Name), batches, g.end(r, su.Name, trigger), nil
+	return g.deal(r, su.Name, len(batches.Matrix[matrixKey])), batches, g.end(r, su.Name, trigger), nil
 }
 
 // deal is the plan job's step that deals the suite, as the Concourse runner's start task does: tree
 // writes the suite's gate, open when the plan selected some of its slices, and batches deals them,
 // once for every batch. A build that handed nothing on, and a suite whose gate is shut, deal nothing.
-func (g *gen) deal(r plugin.SpecRun, suite string) Step {
+// pipelinegen deals as many batches as the suite's batches or batch_minutes say, which the spec doesn't
+// carry: more than the matrix runs fail the step, as their slices would never run.
+func (g *gen) deal(r plugin.SpecRun, suite string, n int) Step {
 	dir := dealtDir + "/" + suite
 	pg := tools + toolPipelinegen
 	shut := `echo '[]' > ` + dir + `/batches/batches.json`
@@ -661,7 +663,11 @@ func (g *gen) deal(r plugin.SpecRun, suite string) Step {
 		"  "+shut,
 		"  exit 0",
 		"fi",
-		"exec "+pg+" batches --run "+r.Name+" --suite "+suite+" --trigger . --out "+dir+"/batches --root .",
+		pg+" batches --run "+r.Name+" --suite "+suite+" --trigger . --out "+dir+"/batches --root .",
+		"if [ -e "+dir+"/batches/"+strconv.Itoa(max(n, 1))+" ]; then",
+		"  echo 'pipelinegen dealt "+suite+" more batches than the "+strconv.Itoa(max(n, 1))+" its parallel runs: give the suite no batches or batch_minutes above its parallel' >&2",
+		"  exit 1",
+		"fi",
 	)
 
 	st := g.own(r.Name, suite)

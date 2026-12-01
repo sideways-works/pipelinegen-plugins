@@ -281,7 +281,11 @@ pipelines:
                 echo '[]' > .pipelinegen/dealt/go/batches/batches.json
                 exit 0
               fi
-              exec /piperun/tools/pipelinegen batches --run main --suite go --trigger . --out .pipelinegen/dealt/go/batches --root .
+              /piperun/tools/pipelinegen batches --run main --suite go --trigger . --out .pipelinegen/dealt/go/batches --root .
+              if [ -e .pipelinegen/dealt/go/batches/4 ]; then
+                echo 'pipelinegen dealt go more batches than the 4 its parallel runs: give the suite no batches or batch_minutes above its parallel' >&2
+                exit 1
+              fi
           - name: deal sandboxes
             image: golang
             env:
@@ -318,7 +322,11 @@ pipelines:
                 echo '[]' > .pipelinegen/dealt/sandboxes/batches/batches.json
                 exit 0
               fi
-              exec /piperun/tools/pipelinegen batches --run main --suite sandboxes --trigger . --out .pipelinegen/dealt/sandboxes/batches --root .
+              /piperun/tools/pipelinegen batches --run main --suite sandboxes --trigger . --out .pipelinegen/dealt/sandboxes/batches --root .
+              if [ -e .pipelinegen/dealt/sandboxes/batches/1 ]; then
+                echo 'pipelinegen dealt sandboxes more batches than the 1 its parallel runs: give the suite no batches or batch_minutes above its parallel' >&2
+                exit 1
+              fi
           - name: deal web
             image: golang
             env:
@@ -355,7 +363,11 @@ pipelines:
                 echo '[]' > .pipelinegen/dealt/web/batches/batches.json
                 exit 0
               fi
-              exec /piperun/tools/pipelinegen batches --run main --suite web --trigger . --out .pipelinegen/dealt/web/batches --root .
+              /piperun/tools/pipelinegen batches --run main --suite web --trigger . --out .pipelinegen/dealt/web/batches --root .
+              if [ -e .pipelinegen/dealt/web/batches/2 ]; then
+                echo 'pipelinegen dealt web more batches than the 2 its parallel runs: give the suite no batches or batch_minutes above its parallel' >&2
+                exit 1
+              fi
       sandboxes:
         "on":
           - push
@@ -826,4 +838,8 @@ pipelines:
                 echo '[]' > .pipelinegen/dealt/go/batches/batches.json
                 exit 0
               fi
-              exec /piperun/tools/pipelinegen batches --run nightly --suite go --trigger . --out .pipelinegen/dealt/go/batches --root .
+              /piperun/tools/pipelinegen batches --run nightly --suite go --trigger . --out .pipelinegen/dealt/go/batches --root .
+              if [ -e .pipelinegen/dealt/go/batches/4 ]; then
+                echo 'pipelinegen dealt go more batches than the 4 its parallel runs: give the suite no batches or batch_minutes above its parallel' >&2
+                exit 1
+              fi
