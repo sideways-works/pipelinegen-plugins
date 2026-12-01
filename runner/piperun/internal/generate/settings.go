@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // ErrSettings is a runner config this runner can't write a pipeline from.
@@ -17,31 +19,22 @@ var ErrSettings = errors.New("piperun-runner config")
 type Settings struct {
 	// Resource is the repository's git resource, which the triggers watch and `uses: git` checks out.
 	Resource Resource `json:"resource"`
-	// Images are the images steps run in, by the name a suite's image (or prepare image) and the
-	// planner give: each a reference and its digest.
+	// Images are the images steps run in, by the name a suite's image and the program give: each a
+	// reference and its digest.
 	Images map[string]Image `json:"images"`
-	// Planner is where planning runs.
-	Planner Planner `json:"planner"`
-	// Secrets says where the tokens come from, by piperun's backend (sealed, env or file); each
-	// token's key is its var's name in pipelinegen.yaml.
+	// Program is the repository's CI program, built once a build and run by every batch.
+	Program Program `json:"program"`
+	// Secrets says where the secrets come from, by piperun's backend (sealed, env or file); each
+	// secret's key is its var's name in pipelinegen.yaml.
 	Secrets Secrets `json:"secrets"`
 	// Needs are piperun's `needs` rules, by suite; "default" for every suite without one.
 	Needs map[string]string `json:"needs"`
-	// Caches are the caches a suite's steps mount, by suite: the absolute path to mount at, by
-	// the cache's name.
-	Caches map[string]map[string]string `json:"caches"`
-	// Pipelinegen is the release piperun mounts into pipelinegen's steps; a config with a
-	// concourse section may leave it to that section's bootstrap pin.
-	Pipelinegen *ToolPin `json:"pipelinegen"`
-}
-
-// ToolPin is a released tool: its repository (pipelinegen's by default), version and one of the
-// binary's sha256 or the release's SHA256SUMS'.
-type ToolPin struct {
-	Repository string `json:"repository"`
-	Version    string `json:"version"`
-	SHA256     string `json:"sha256"`
-	Sums       string `json:"sums"`
+	// Devices are the devices a suite's step opens without privilege, by suite: /dev/kvm,
+	// /dev/fuse or /dev/net/tun.
+	Devices map[string][]string `json:"devices"`
+	// Include is a piperun.yaml fragment of the repository's, relative to its root, merged into the
+	// file.
+	Include string `json:"include"`
 }
 
 type Resource struct {
@@ -53,14 +46,29 @@ type Resource struct {
 }
 
 type Image struct {
-	Ref    string `json:"ref"`
-	Digest string `json:"digest"`
+	Ref    string `json:"ref"    yaml:"ref"`
+	Digest string `json:"digest" yaml:"digest"`
 }
 
-type Planner struct {
-	// Image names one of Images.
+// Program is the CI program: a Bazel target that the ci-build job builds with Bazelisk and hands
+// to the suites' batches, each of which runs `<program> batch <suite> <dir> --of N --index I`.
+type Program struct {
+	// Target is the program's Bazel label, such as //ci.
+	Target string `json:"target"`
+	// Image names one of Images: the one the program is built in.
 	Image string `json:"image"`
+	// Needs is the build's needs rule.
 	Needs string `json:"needs"`
+	// Minutes is the build's time limit; the plan's limit when left out.
+	Minutes int `json:"minutes"`
+	// Bazelisk pins the Bazelisk the program is built with, in place of the spec's.
+	Bazelisk *Bazelisk `json:"bazelisk"`
+}
+
+// Bazelisk is a release of Bazelisk and the sha256 of its linux-amd64 binary.
+type Bazelisk struct {
+	Version string `json:"version"`
+	SHA256  string `json:"sha256"`
 }
 
 type Secrets struct {
@@ -68,10 +76,16 @@ type Secrets struct {
 }
 
 var (
-	name   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
-	digest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	name    = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+	digest  = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	sha256  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	version = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
+	// label is a Bazel target in the main repository, which the build's shell names unquoted.
+	label = regexp.MustCompile(`^//[A-Za-z0-9_./-]*(:[A-Za-z0-9_.+-]+)?$`)
 	// backends are piperun's secret backends.
 	backends = []string{"sealed", "env", "file"}
+	// devices are those a piperun step may open without privilege.
+	devices = []string{"/dev/kvm", "/dev/fuse", "/dev/net/tun"}
 )
 
 // ReadSettings reads the config block strictly: a key it doesn't know is an error, since a setting
@@ -128,15 +142,51 @@ func (s Settings) check() error {
 		}
 	}
 
-	if _, ok := s.Images[s.Planner.Image]; !ok {
-		bad("planner.image %q names none of images", s.Planner.Image)
-	}
+	errs = append(errs, s.Program.check(s.Images)...)
 
 	if !slices.Contains(backends, s.Secrets.From) {
 		bad("secrets.from %q: sealed, env or file", s.Secrets.From)
 	}
 
+	for _, suite := range sortedKeys(s.Devices) {
+		for _, d := range s.Devices[suite] {
+			if !slices.Contains(devices, d) {
+				bad("devices.%s: %q is none of %s", suite, d, strings.Join(devices, ", "))
+			}
+		}
+	}
+
+	if s.Include != "" && (path.IsAbs(s.Include) || path.Clean(s.Include) != s.Include || strings.HasPrefix(s.Include, "../")) {
+		bad("include %q: a clean path inside the repository, relative to its root", s.Include)
+	}
+
 	return errors.Join(errs...)
+}
+
+func (p Program) check(images map[string]Image) []error {
+	var errs []error
+
+	bad := func(format string, args ...any) {
+		errs = append(errs, fmt.Errorf("%w: %s", ErrSettings, fmt.Sprintf(format, args...)))
+	}
+
+	if !label.MatchString(p.Target) {
+		bad("program.target %q: the CI program's Bazel label, such as //ci", p.Target)
+	}
+
+	if _, ok := images[p.Image]; !ok {
+		bad("program.image %q names none of images", p.Image)
+	}
+
+	if p.Minutes < 0 {
+		bad("program.minutes %d: a time limit in minutes", p.Minutes)
+	}
+
+	if b := p.Bazelisk; b != nil && (!version.MatchString(b.Version) || !sha256.MatchString(b.SHA256)) {
+		bad("program.bazelisk: its version, such as v1.30.0, and the sha256 of its linux-amd64 binary")
+	}
+
+	return errs
 }
 
 // needs is the suite's needs rule, else the default one.

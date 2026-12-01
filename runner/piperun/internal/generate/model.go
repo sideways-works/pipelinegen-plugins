@@ -1,29 +1,24 @@
 package generate
 
-// The parts of piperun.yaml this runner writes, in piperun's own words (docs/reference/config.md in
-// the piperun repository). yaml.v3 writes maps sorted and struct fields in order, so a spec always
+// The parts of piperun.yaml format 2 this runner writes, in piperun's own words (docs/reference/config.md
+// in the piperun repository). yaml.v3 writes maps sorted and struct fields in order, so a spec always
 // gives the same bytes.
 
 type File struct {
 	Version   int                 `yaml:"version"`
-	Tools     map[string]Tool     `yaml:"tools,omitempty"`
 	Images    map[string]Image    `yaml:"images,omitempty"`
 	Caches    map[string]Cache    `yaml:"caches,omitempty"`
 	Secrets   map[string]Secret   `yaml:"secrets,omitempty"`
+	Tools     map[string]Tool     `yaml:"tools,omitempty"`
 	Resources map[string]Res      `yaml:"resources,omitempty"`
 	Pipelines map[string]Pipeline `yaml:"pipelines"`
 }
 
+// Tool is a program pinned by its URL and the sha256 of what the URL serves: each worker fetches it
+// once and mounts it read-only at /piperun/tools/<name>.
 type Tool struct {
-	Repository string  `yaml:"repository"`
-	Release    Release `yaml:"release"`
-	Asset      string  `yaml:"asset,omitempty"`
-}
-
-type Release struct {
-	Version string `yaml:"version"`
-	SHA256  string `yaml:"sha256,omitempty"`
-	Sums    string `yaml:"sums,omitempty"`
+	URL    string `yaml:"url"`
+	SHA256 string `yaml:"sha256"`
 }
 
 type Cache struct {
@@ -42,9 +37,9 @@ type Res struct {
 }
 
 type Pipeline struct {
-	Triggers  []Trigger      `yaml:"triggers"`
-	Jobs      map[string]Job `yaml:"jobs"`
-	Templates map[string]Job `yaml:"templates,omitempty"`
+	// Triggers are by the name the jobs' on gives them.
+	Triggers map[string]Trigger `yaml:"triggers"`
+	Jobs     map[string]Job     `yaml:"jobs"`
 }
 
 type Trigger struct {
@@ -52,24 +47,16 @@ type Trigger struct {
 	With map[string]any `yaml:"with,omitempty"`
 }
 
+// Job is a node of the pipeline: it starts on its triggers, once the jobs under After passed.
 type Job struct {
-	After   []After          `yaml:"after,omitempty"`
+	On      []string         `yaml:"on,omitempty"`
+	After   []string         `yaml:"after,omitempty"`
 	Needs   string           `yaml:"needs,omitempty"`
 	Inputs  map[string]Input `yaml:"inputs,omitempty"`
-	Steps   []Step           `yaml:"steps"`
-	Sidecar *Step            `yaml:"sidecar,omitempty"`
-	OnError []Step           `yaml:"on_error,omitempty"`
-	Finally []Step           `yaml:"finally,omitempty"`
-	Retry   *Retry           `yaml:"retry,omitempty"`
-	Minutes int              `yaml:"minutes,omitempty"`
-	Emits   []string         `yaml:"emits,omitempty"`
-}
-
-// After is a job to wait for: by name it waits for the job to pass, with Ended for its end however
-// it ended.
-type After struct {
-	Job   string `yaml:"job"`
-	Ended bool   `yaml:"ended,omitempty"`
+	Timeout string           `yaml:"timeout"`
+	// Matrix runs the job once per value; a step reads its value as PIPERUN_MATRIX_<KEY>.
+	Matrix map[string][]string `yaml:"matrix,omitempty"`
+	Steps  []Step              `yaml:"steps"`
 }
 
 type Input struct {
@@ -79,20 +66,16 @@ type Input struct {
 type Step struct {
 	Name    string            `yaml:"name,omitempty"`
 	Uses    string            `yaml:"uses,omitempty"`
-	Run     []string          `yaml:"run,omitempty"`
 	Image   string            `yaml:"image,omitempty"`
-	Tools   []string          `yaml:"tools,omitempty"`
 	Env     map[string]string `yaml:"env,omitempty"`
 	Secrets map[string]string `yaml:"secrets,omitempty"`
 	// Caches mount caches under the file's caches, by name, each at its absolute path.
-	Caches     map[string]string `yaml:"caches,omitempty"`
-	Outputs    map[string]string `yaml:"outputs,omitempty"`
-	Privileged bool              `yaml:"privileged,omitempty"`
-	Trust      string            `yaml:"trust,omitempty"`
-	Rerun      string            `yaml:"rerun,omitempty"`
-}
-
-type Retry struct {
-	On       []string `yaml:"on"`
-	Attempts int      `yaml:"attempts"`
+	Caches  map[string]string `yaml:"caches,omitempty"`
+	Tools   []string          `yaml:"tools,omitempty"`
+	Outputs map[string]string `yaml:"outputs,omitempty"`
+	// Nested lets the step run containers of its own (rootless podman, bubblewrap, cgroups)
+	// without privilege.
+	Nested  bool     `yaml:"nested,omitempty"`
+	Devices []string `yaml:"devices,omitempty"`
+	Shell   string   `yaml:"shell,omitempty"`
 }

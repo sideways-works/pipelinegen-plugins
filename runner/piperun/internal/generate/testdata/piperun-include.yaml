@@ -1,0 +1,26 @@
+# What the shop's CI holds beside its suites: a commit of main that the
+# go and web suites passed is deployed. The suites' jobs are named after
+# their suites.
+version: 2
+images:
+  golang: {ref: golang:1.27.4, digest: "sha256:205c7636d74e0ffbe3d007162df7d74f859f5a8c8322dfb9f907977686c126cf"}
+secrets:
+  # starts a deploy; only a trusted build of main gets it
+  deploy_hook: {from: sealed, key: deploy_hook, writes: true}
+pipelines:
+  main:
+    jobs:
+      deploy:
+        after: [go, web]
+        if: 'trigger.branch == "main" && !trigger.change'
+        timeout: 10m
+        steps:
+          # no checkout: none of the commit's code runs beside the secret
+          - name: start the deploy
+            image: golang
+            secrets: {DEPLOY_TOKEN: deploy_hook}
+            # asking twice for the same commit's deploy is one deploy
+            rerun: safe
+            shell: |
+              curl -fsS -X POST -H "Authorization: Bearer $DEPLOY_TOKEN" \
+                -d "{\"commit\": \"$PIPERUN_COMMIT\"}" https://deploy.example.com/shop
