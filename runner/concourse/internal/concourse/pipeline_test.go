@@ -515,7 +515,8 @@ func TestNoJobIsSerializedUnlessTheConfigAsks(t *testing.T) {
 	// planning job takes every commit too, so none the suites wait for is
 	// skipped.
 	versions := map[string]any{
-		"main-backend": "every", "main-e2e": "every", "plan-main": "every",
+		// a branch's suites take each commit through the hand-off, every one, the branch's from its build
+		"main-backend": nil, "main-e2e": nil, "plan-main": "every",
 		"nightly-backend": nil, "nightly-e2e": nil, "plan-nightly": nil,
 		"pr-backend": "every", "pr-e2e": "every", "plan-pr": "every",
 	}

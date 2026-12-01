@@ -102,12 +102,41 @@ func TestPullRequestSuitesTakeEveryHandOff(t *testing.T) {
 		t.Errorf("plan-pr: put %v", put)
 	}
 
-	if get := firstGets(jobNamed(t, p, "main-e2e"))["trigger"]; get["version"] != "every" || fmt.Sprint(get["passed"]) != "[plan-main]" {
+	// a branch's suites follow the hand-off its planning job puts for each commit it planned, every one in
+	// turn, and take the branch's commit from the same build
+	gets := firstGets(jobNamed(t, p, "main-e2e"))
+	if h := gets["handoff"]; h["resource"] != "planned-main" || h["version"] != "every" || h["trigger"] != true || fmt.Sprint(h["passed"]) != "[plan-main]" {
+		t.Errorf("main-e2e: hand-off %v", h)
+	}
+
+	if get := gets["trigger"]; get["trigger"] != false || get["version"] != nil || fmt.Sprint(get["passed"]) != "[plan-main]" {
 		t.Errorf("main-e2e: trigger %v", get)
 	}
 
-	if plan := asSlice(jobNamed(t, p, "plan-main")["plan"]); len(plan) != 2 {
-		t.Errorf("plan-main: %d steps", len(plan))
+	if get := firstGets(jobNamed(t, p, "plan-main"))["trigger"]; get["version"] != "every" || get["trigger"] != true {
+		t.Errorf("plan-main: trigger %v", get)
+	}
+}
+
+// A branch's planning job hands a commit on only when its build planned it: a rerun of a commit planned
+// before puts nothing, so no suite job waits on a version it ran already.
+func TestABranchsPlanningJobHandsOnWhatItPlanned(t *testing.T) {
+	spec, root := fixture(t)
+
+	p, err := Generate(spec, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	plan := text(t, M{"jobs": []any{jobNamed(t, p, "plan-main")}})
+	for _, want := range []string{"- plan\n", "- --handoff\n", "load_var: planned", "file: handoff/gate.json", "values: ((.:planned))", "put: planned-main", "file: handoff/version"} {
+		if !strings.Contains(plan, want) {
+			t.Errorf("plan-main lacks %q:\n%s", want, plan)
+		}
+	}
+
+	if !strings.Contains(text(t, M{"resources": p["resources"]}), "name: planned-main\n") {
+		t.Error("no planned-main resource")
 	}
 }
 
@@ -554,8 +583,9 @@ func TestAProposedChangesCodeRunsWithTheReadCredentialAlone(t *testing.T) {
 		}
 	}
 
-	if plan := asSlice(jobNamed(t, p, "plan-main")["plan"]); len(plan) != 2 {
-		t.Errorf("plan-main: %d steps, want one task", len(plan))
+	// one task, then the hand-off's put
+	if plan := asSlice(jobNamed(t, p, "plan-main")["plan"]); len(plan) != 4 || asMap(plan[1])["task"] != "plan" {
+		t.Errorf("plan-main: %d steps, want one task and the hand-off", len(plan))
 	}
 }
 

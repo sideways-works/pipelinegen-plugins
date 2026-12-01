@@ -254,6 +254,7 @@ jobs:
                 - name: trigger
             outputs:
                 - name: tools
+                - name: handoff
             params:
                 GITHUB_TOKEN: ((github_token))
                 GO_TOKEN: ((go_token))
@@ -439,12 +440,28 @@ jobs:
                       exec "$runner" step "$@"
                     - bootstrap
                     - plan
+                    - --handoff
                 path: sh
           image: planner
           tags:
             - planner
           task: plan
           timeout: 540m
+        - file: handoff/gate.json
+          load_var: planned
+        - across:
+            - values: ((.:planned))
+              var: planned_round
+          do:
+            - inputs:
+                - handoff
+              no_get: true
+              params:
+                file: handoff/version
+              put: planned-main
+              tags:
+                - planner
+              timeout: 540m
     - ensure:
         config:
             caches:
@@ -1032,12 +1049,17 @@ jobs:
         timeout: 500m
       plan:
         - in_parallel:
+            - get: handoff
+              passed:
+                - plan-main
+              resource: planned-main
+              trigger: true
+              version: every
             - get: trigger
               passed:
                 - plan-main
               resource: branch-main
-              trigger: true
-              version: every
+              trigger: false
             - get: planner
           timeout: 500m
         - config:
@@ -2071,14 +2093,21 @@ jobs:
         timeout: 500m
       plan:
         - in_parallel:
+            - get: handoff
+              passed:
+                - plan-main
+              resource: planned-main
+              tags:
+                - browsers
+              trigger: true
+              version: every
             - get: trigger
               passed:
                 - plan-main
               resource: branch-main
               tags:
                 - browsers
-              trigger: true
-              version: every
+              trigger: false
             - get: planner
               tags:
                 - browsers
@@ -8495,6 +8524,12 @@ resources:
       type: registry-image
       version:
         digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    - check_every: never
+      name: planned-main
+      source:
+        log: 'pipelinegen hand-off: fixture main planned'
+        no_initial_version: true
+      type: mock
     - name: trigger-nightly
       source:
         location: Europe/Berlin

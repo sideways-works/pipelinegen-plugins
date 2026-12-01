@@ -298,6 +298,15 @@ repository's own parts from its include file.
   keeps its own as the cache. That can cost a warm cache, never a wrong
   result.
   A planning job is never serial, a continuous run's included, below.
+- A branch run's planning job hands each commit it planned on to the
+  suite jobs as a continuous run's does: `pipelinegen plan --gate handoff`
+  opens the gate only when the build wrote the commit's plan, and the job
+  then puts `planned-<run>`. The suite jobs take every hand-off in turn
+  and the branch's commit from the same build. A planning build of a
+  commit planned before (a rerun by hand, say) hands nothing on, so no
+  suite job waits on a commit it ran already. Suite jobs that followed the
+  branch's versions through the planning job, as before 0.10.1, stalled
+  for good on such a rerun.
 - A timer run's suite jobs take every commit its planning job passed, not
   the timer: a nightly that finds the branch where its last round left it
   plans nothing ("nothing changed since the nightly of ..."), passes no new

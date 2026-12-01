@@ -131,11 +131,23 @@ func (t *Task) run() (string, bool) {
 	return t.getenv("PIPELINEGEN_RUN"), true
 }
 
+// triggerDir is the checkout of the commit a planning job plans.
+const triggerDir = "trigger"
+
 // plan plans a branch's commit in one step: a branch's code is trusted.
 // The plan is the last command, so no command follows a Bazel server it
-// leaves.
-func (t *Task) plan([]string) int {
-	if code := t.prepare(t.Env, "trigger"); code != 0 {
+// leaves. With --handoff it writes the hand-off for the suite jobs in
+// handoff/, open only when this build wrote the commit's plan.
+func (t *Task) plan(args []string) int {
+	fs := flag.NewFlagSet("plan", flag.ContinueOnError)
+	fs.SetOutput(t.Stderr)
+	handoff := fs.Bool("handoff", false, "write the suite jobs' hand-off in handoff/")
+
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	if code := t.prepare(t.Env, triggerDir); code != 0 {
 		return code
 	}
 
@@ -144,7 +156,12 @@ func (t *Task) plan([]string) int {
 		return 2
 	}
 
-	return t.last(t.withoutPlanner(t.Env), planCmd, "--run", run, "--trigger", "trigger", "--root", "trigger", "--cache", "plan-cache")
+	plan := []string{planCmd, "--run", run, "--trigger", triggerDir, "--root", triggerDir, "--cache", "plan-cache"}
+	if *handoff {
+		plan = append(plan, "--gate", "handoff")
+	}
+
+	return t.last(t.withoutPlanner(t.Env), plan...)
 }
 
 // continuousPlan decides first, and plans nothing for a commit that isn't

@@ -209,6 +209,19 @@ func (g *gen) token() string { return "((" + g.spec.GitHub.TokenVar + "))" }
 
 const triggerContinuous = plugin.TriggerContinuous
 
+// triggerBranch is a run of every commit of a branch.
+const triggerBranch = "branch"
+
+// handsOff is whether the run's planning job hands each commit it planned on to the suite jobs: a
+// branch's or a continuous run. Suite jobs that followed the branch's versions through the planning job
+// instead took them in the order of its successful builds, and a build of a commit planned before, a
+// rerun say, passed that commit a second time: the suites, which had run it, waited on it for good.
+func (g *gen) handsOff(run string) bool {
+	k := g.runs[run].Trigger.Kind
+
+	return k == triggerContinuous || k == triggerBranch
+}
+
 const capContinuous = plugin.CapContinuous
 
 // branchResource writes each byte Concourse refuses in a name, "_" too, as
@@ -289,7 +302,7 @@ func (g *gen) resources() []any {
 
 			out = append(out, M{"name": triggerResource(name), "type": "time", "source": src})
 			branches[t.Branch] = true
-		case triggerContinuous:
+		case triggerContinuous, triggerBranch:
 			// Put only when the build planned, so an exited build starts no suite.
 			out = append(out, g.plannedMock(name))
 			branches[t.Branch] = true
@@ -410,7 +423,8 @@ func (g *gen) trigger(run string, tags []string, passed []string) []any {
 		return []any{get(triggerResource(run), triggerResource(run), true), get("trigger", branchResource(t.Branch), false)}
 	case "manual":
 		return []any{get("trigger", branchResource(t.Branch), len(passed) > 0)}
-	case triggerContinuous:
+	case triggerContinuous, triggerBranch:
+		// Every commit, in order, in the planning job.
 		if len(passed) == 0 {
 			step := get("trigger", branchResource(t.Branch), true)
 			step["version"] = "every"
@@ -418,16 +432,15 @@ func (g *gen) trigger(run string, tags []string, passed []string) []any {
 			return []any{step}
 		}
 
-		// Only the hand-off triggers. Inputs passed through one job come from
-		// one of its builds, so the branch get takes that build's commit.
+		// Only the hand-off triggers, each one in turn: the planning job puts
+		// one only for a commit its build planned, never for one planned
+		// before. Inputs passed through one job come from one of its builds,
+		// so the branch get takes that build's commit.
 		handoff := get("handoff", plannedResource(run), true)
 		handoff["version"] = "every"
 
 		return []any{handoff, get("trigger", branchResource(t.Branch), false)}
 	default:
-		// Every commit, in order, in the planning job and in the suites: a
-		// suite takes each planned commit in turn, so one the planning job
-		// skipped would hold every later commit back for good.
 		step := get("trigger", branchResource(t.Branch), true)
 		step["version"] = "every"
 
@@ -836,9 +849,11 @@ func (g *gen) planJob(run string) M {
 
 	step, outputs := []string{"plan"}, []string(nil)
 
-	continuous := g.runs[run].Trigger.Kind == triggerContinuous
-	if continuous {
+	switch g.runs[run].Trigger.Kind {
+	case triggerContinuous:
 		step, outputs = []string{"continuous-plan", "--plan-minutes", strconv.Itoa(g.planMinutes())}, []string{"handoff"}
+	case triggerBranch:
+		step, outputs = []string{"plan", "--handoff"}, []string{"handoff"}
 	}
 
 	task := limited(g.toolTask("plan", tags, names("trigger"), outputs, []string{"plan-cache"}, g.withPlans(g.env(run, "", env)), step...),
@@ -853,7 +868,7 @@ func (g *gen) planJob(run string) M {
 
 	job := M{"name": planJob(run), "plan": []any{gets, task}}
 
-	if continuous {
+	if g.handsOff(run) {
 		put := withTags(M{"put": plannedResource(run), "inputs": []string{"handoff"}, "no_get": true, "params": M{"file": "handoff/version"}}, tags)
 		job["plan"] = []any{gets, task,
 			M{"load_var": "planned", "file": "handoff/gate.json"},

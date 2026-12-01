@@ -51,7 +51,7 @@ jobs:
                 PIPELINEGEN_LIMIT: limits.steps=20
                 PIPELINEGEN_PACKAGE_CACHE: pkgcache
                 PIPELINEGEN_PIPELINE: fixture
-                PIPELINEGEN_PIPELINE_SHA256: 6876aab934cf8a15b68bc16bc006246bafe4d8e46377215e1ee20b8f3b2def82
+                PIPELINEGEN_PIPELINE_SHA256: 38a049092ee625962e2df4ebeeb3168b99ba9bc20333f1233e69a79b22cd485b
                 PIPELINEGEN_PIPELINE_STEP: "1"
                 PIPELINEGEN_PLUGINS: ""
                 PIPELINEGEN_PRIVATE: ""
@@ -318,6 +318,7 @@ jobs:
                 - name: trigger
             outputs:
                 - name: tools
+                - name: handoff
             params:
                 GITHUB_TOKEN: ((github_token))
                 GO_TOKEN: ((go_token))
@@ -570,12 +571,28 @@ jobs:
                       exec "$runner" step "$@"
                     - bootstrap
                     - plan
+                    - --handoff
                 path: sh
           image: planner
           tags:
             - planner
           task: plan
           timeout: 540m
+        - file: handoff/gate.json
+          load_var: planned
+        - across:
+            - values: ((.:planned))
+              var: planned_round
+          do:
+            - inputs:
+                - handoff
+              no_get: true
+              params:
+                file: handoff/version
+              put: planned-main
+              tags:
+                - planner
+              timeout: 540m
     - ensure:
         config:
             caches:
@@ -1509,12 +1526,17 @@ jobs:
         timeout: 500m
       plan:
         - in_parallel:
+            - get: handoff
+              passed:
+                - plan-main
+              resource: planned-main
+              trigger: true
+              version: every
             - get: trigger
               passed:
                 - plan-main
               resource: branch-main
-              trigger: true
-              version: every
+              trigger: false
             - get: planner
           timeout: 500m
         - config:
@@ -3364,14 +3386,21 @@ jobs:
         timeout: 500m
       plan:
         - in_parallel:
+            - get: handoff
+              passed:
+                - plan-main
+              resource: planned-main
+              tags:
+                - browsers
+              trigger: true
+              version: every
             - get: trigger
               passed:
                 - plan-main
               resource: branch-main
               tags:
                 - browsers
-              trigger: true
-              version: every
+              trigger: false
             - get: planner
               tags:
                 - browsers
@@ -13883,6 +13912,12 @@ resources:
       type: registry-image
       version:
         digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    - check_every: never
+      name: planned-main
+      source:
+        log: 'pipelinegen hand-off: fixture main planned'
+        no_initial_version: true
+      type: mock
     - name: trigger-nightly
       source:
         location: Europe/Berlin

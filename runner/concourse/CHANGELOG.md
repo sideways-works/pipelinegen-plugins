@@ -6,6 +6,10 @@ Every release of concourse-runner, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A branch run's suite jobs no longer stall for good after a planning build of a commit planned before, a rerun by hand say: the planning job hands each commit it planned on through `planned-<run>`, as a continuous run's does, and hands nothing on for a commit planned before. Its suite jobs took the branch's versions through the planning job's successful builds, every one, and such a build passed the commit a second time, which they had run already
+
 ## [0.10.0] - 2026-11-26
 
 ### Added

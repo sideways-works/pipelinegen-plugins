@@ -258,7 +258,7 @@ func TestAJobBuildsEachCachedImage(t *testing.T) {
 	}
 
 	resources := text(t, M{"resources": p["resources"]})
-	if strings.Count(resources, "check_every: never") != 3 || strings.Count(resources, "((registry_push.password))") != 2 {
+	if strings.Count(resources, "check_every: never") != 4 || strings.Count(resources, "((registry_push.password))") != 2 {
 		t.Errorf("the push resources: %d %d\n%s", strings.Count(resources, "check_every: never"), strings.Count(resources, "((registry_push.password))"), resources)
 	}
 }
