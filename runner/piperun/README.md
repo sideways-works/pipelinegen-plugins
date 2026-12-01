@@ -37,8 +37,9 @@ steps, so a batch prepares and runs its slices in one step. Its
 environment is the run's params for the suite, `SUITE` and `BATCHES`, and
 its secrets are the suite's prepare and batch secrets. It mounts the cache
 of its image, `ci-<image>`, at `/ci/cache`, the CI program's task
-directory being `/ci`. Every cache stays on its worker (`shared: false`):
-gigabytes no other worker should fetch.
+directory being `/ci`; `{cache}` in a param is that cache. Every cache
+stays on the worker that filled it (`shared: false`) rather than going to
+the blob store.
 
 A suite that is `privileged` in `pipelinegen.yaml` runs containers of its
 own, so its step is `nested: true`, never privileged; a suite the config's
@@ -119,9 +120,10 @@ The fragment is a `piperun.yaml` of its own (`version: 2`) holding what the
 repository's CI has beside its suites. It merges into the file: a mapping
 merges key by key, a key only the fragment sets is added, and a key both
 set must hold the same value, or the runner refuses the file. So the
-fragment may repeat an image or a secret the file declares, but not change
-it, and it can't change a job the runner writes. It must be inside the
-repository, and may not use YAML merge keys (`<<`).
+fragment may repeat an image or a secret the file declares, and add keys
+to what the runner writes (an `if` or `hooks` to a suite's job, say), but
+not change a key the runner set. It must be inside the repository, and may
+not use YAML merge keys (`<<`).
 
 ## What can't run on piperun yet
 
