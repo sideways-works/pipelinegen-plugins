@@ -119,6 +119,33 @@ const (
 // valueName is a piperun value's name.
 var valueName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 
+// pipelineNames are the pipelines' names by run: the run's own, or the one the runner's config's
+// pipelines gives it. Each names one pipeline, and a name the config gives names a run of this
+// runner.
+func pipelineNames(runs []plugin.SpecRun, given map[string]string) (map[string]string, error) {
+	var errs []error
+
+	out := map[string]string{}
+	by := map[string]string{}
+
+	for _, r := range runs {
+		n := cmp.Or(given[r.Name], r.Name)
+		if other, ok := by[n]; ok {
+			errs = append(errs, fmt.Errorf("%w: runs %s and %s both write pipeline %s", ErrSpec, other, r.Name, n))
+		}
+
+		out[r.Name], by[n] = n, r.Name
+	}
+
+	for _, run := range sortedKeys(given) {
+		if _, ok := out[run]; !ok {
+			errs = append(errs, fmt.Errorf("%w: pipelines.%s names no run this runner writes", ErrSpec, run))
+		}
+	}
+
+	return out, errors.Join(errs...)
+}
+
 // Generate is the piperun.yaml of the spec with the runner's settings, and the notices of what a
 // person should know of it.
 func Generate(s plugin.Spec, set Settings) (File, []string, error) {
@@ -142,6 +169,9 @@ func Generate(s plugin.Spec, set Settings) (File, []string, error) {
 		}
 	}
 
+	names, err := pipelineNames(s.Runs, set.Pipelines)
+	errs = append(errs, err)
+
 	if err := errors.Join(errs...); err != nil {
 		return File{}, nil, err
 	}
@@ -162,7 +192,7 @@ func Generate(s plugin.Spec, set Settings) (File, []string, error) {
 			continue
 		}
 
-		f.Pipelines[r.Name] = p
+		f.Pipelines[names[r.Name]] = p
 	}
 
 	if err := errors.Join(errs...); err != nil {

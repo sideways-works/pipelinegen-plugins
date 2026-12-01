@@ -38,6 +38,10 @@ type Settings struct {
 	// Include is a piperun.yaml fragment of the repository's, relative to its root, merged into the
 	// file.
 	Include string `json:"include"`
+	// Pipelines names the pipeline a run writes, by run, where it isn't the run's own name: runs of
+	// one config share a namespace, and a repository built by two runners may want the same
+	// pipeline names on both.
+	Pipelines map[string]string `json:"pipelines"`
 }
 
 type Resource struct {
@@ -177,6 +181,12 @@ func (s Settings) check() error {
 			if !slices.Contains(devices, d) {
 				bad("devices.%s: %q is none of %s", suite, d, strings.Join(devices, ", "))
 			}
+		}
+	}
+
+	for _, run := range sortedKeys(s.Pipelines) {
+		if !name.MatchString(s.Pipelines[run]) {
+			bad("pipelines.%s %q is no piperun name", run, s.Pipelines[run])
 		}
 	}
 

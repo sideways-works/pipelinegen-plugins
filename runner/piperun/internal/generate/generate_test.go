@@ -548,6 +548,8 @@ func TestWhatPiperunCantRunIsRefusedByName(t *testing.T) {
 		"a batch secret that writes": func(s *plugin.Spec, _ *Settings) {
 			s.Runs[0].Suites[2].Secrets.Batch = map[string]string{"TOKEN": "github_store"}
 		},
+		"two runs writing one pipeline": func(_ *plugin.Spec, set *Settings) { set.Pipelines = map[string]string{"nightly": "main"} },
+		"a pipeline name for no run":    func(_ *plugin.Spec, set *Settings) { set.Pipelines = map[string]string{"release": "release"} },
 	} {
 		s, set := fixture(t)
 		change(&s, &set)
@@ -687,5 +689,31 @@ func TestAnIncludeOutOfTheRepositoryIsRefused(t *testing.T) {
 		if _, err := ReadInclude(root, name); !errors.Is(err, ErrInclude) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// Runs named for this runner (piperun-main beside a Concourse runner's main) write the pipelines the
+// config's pipelines names, and the include's pipelines.main merges into the run's that writes it;
+// pipelinegen's steps still name the run.
+func TestARunWritesThePipelineTheConfigNames(t *testing.T) {
+	s, set := fixture(t)
+	for i := range s.Runs {
+		s.Runs[i].Name = "piperun-" + s.Runs[i].Name
+	}
+
+	set.Pipelines = map[string]string{"piperun-main": "main", "piperun-nightly": "nightly"}
+
+	f, text := generated(t, s, set)
+	if got := slices.Sorted(maps.Keys(f.Pipelines)); !slices.Equal(got, []string{"main", "nightly"}) {
+		t.Fatalf("pipelines %v, want main and nightly", got)
+	}
+
+	if !strings.Contains(string(text), "      deploy:\n") || !strings.Contains(string(text), "PIPELINEGEN_RUN: piperun-main\n") {
+		t.Errorf("the include's deploy or the run's name is missing:\n%s", text)
+	}
+
+	if _, err := ReadSettings(map[string]any{"resource": map[string]any{"remote": "https://example.com/r.git"}, "program": map[string]any{"target": "//ci", "image": "golang"},
+		"images": map[string]any{"golang": map[string]any{"ref": "golang:1", "digest": "sha256:" + strings.Repeat("a", 64)}}, "pipelines": map[string]any{"main": "Main!"}}); !errors.Is(err, ErrSettings) {
+		t.Errorf("a pipeline name piperun refuses: %v", err)
 	}
 }
