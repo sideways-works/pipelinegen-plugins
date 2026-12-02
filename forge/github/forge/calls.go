@@ -16,6 +16,8 @@ import (
 
 type listed struct {
 	Number    int     `json:"number"`
+	Title     string  `json:"title"`
+	User      *user   `json:"user"`
 	Draft     bool    `json:"draft"`
 	CreatedAt timeOf  `json:"created_at"`
 	UpdatedAt timeOf  `json:"updated_at"`
@@ -26,6 +28,21 @@ type listed struct {
 
 type label struct {
 	Name string `json:"name"`
+}
+
+type user struct {
+	Login string `json:"login"`
+	ID    int64  `json:"id"`
+}
+
+// author is a pull request's author as a commit takes one: the login, at the noreply address GitHub
+// credits to the account.
+func author(u *user) *plugin.Person {
+	if u == nil || u.Login == "" {
+		return nil
+	}
+
+	return &plugin.Person{Name: u.Login, Email: strconv.FormatInt(u.ID, 10) + "+" + u.Login + "@users.noreply.github.com"}
 }
 
 type side struct {
@@ -133,7 +150,7 @@ func changesOf(pulls []listed, base string, ready map[int]time.Time) []plugin.Ch
 	for _, p := range pulls {
 		ch := plugin.Change{
 			ID: "pr-" + strconv.Itoa(p.Number), Number: p.Number, Base: base, Head: p.Head.SHA, HeadBranch: p.Head.Ref,
-			Draft: p.Draft, From: from(p), Updated: p.UpdatedAt.Time,
+			Draft: p.Draft, From: from(p), Updated: p.UpdatedAt.Time, Title: p.Title, Author: author(p.User),
 		}
 
 		for _, l := range p.Labels {
@@ -241,6 +258,52 @@ func status(c Config, req plugin.ExchangeRequest, read Body) (plugin.Round, erro
 	}
 
 	return plugin.Round{Requests: []plugin.HTTPRequest{r}}, nil
+}
+
+// closeChange comments on a pull request a train landed, then closes it.
+func closeChange(c Config, req plugin.ExchangeRequest, read Body) (plugin.Round, error) {
+	var a plugin.CloseArgs
+	if err := json.Unmarshal(req.Args, &a); err != nil {
+		return plugin.Round{}, fmt.Errorf("%w: args: %w", ErrGitHub, err)
+	}
+
+	number, ok := strings.CutPrefix(a.Change, "pr-")
+	if _, err := strconv.Atoi(number); !ok || err != nil || a.Comment == "" {
+		return plugin.Round{}, fmt.Errorf("%w: change %q and its comment", ErrGitHub, a.Change)
+	}
+
+	repo, err := c.repoPath()
+	if err != nil {
+		return plugin.Round{}, err
+	}
+
+	for _, r := range req.Responses {
+		if err := decode(r, read, nil); err != nil {
+			return plugin.Round{}, err
+		}
+	}
+
+	var r plugin.HTTPRequest
+
+	switch len(req.Responses) {
+	case 0:
+		r, err = request("comment", "POST", repo+"/issues/"+number+"/comments", plugin.PurposeReport, commentBody{Body: a.Comment})
+	case 1:
+		r, err = request("close", "PATCH", repo+"/pulls/"+number, plugin.PurposeReport, map[string]string{"state": "closed"})
+	default:
+		return done(struct{}{})
+	}
+
+	if err != nil {
+		return plugin.Round{}, err
+	}
+
+	return plugin.Round{Requests: []plugin.HTTPRequest{r}}, nil
+}
+
+// commentBody is a comment's text, as GitHub takes it.
+type commentBody struct {
+	Body string `json:"body"`
 }
 
 type statusBody struct {
@@ -427,13 +490,13 @@ func commentWrites(repo, number string, a plugin.CommentArgs, all []issueComment
 	}
 
 	if len(mine) == 0 {
-		return writes, add("POST", repo+"/issues/"+number+"/comments", map[string]string{"body": a.Body})
+		return writes, add("POST", repo+"/issues/"+number+"/comments", commentBody{Body: a.Body})
 	}
 
 	keep := mine[0]
 
 	if normal(keep.Body) != normal(a.Body) {
-		if err := add("PATCH", repo+"/issues/comments/"+strconv.FormatInt(keep.ID, 10), map[string]string{"body": a.Body}); err != nil {
+		if err := add("PATCH", repo+"/issues/comments/"+strconv.FormatInt(keep.ID, 10), commentBody{Body: a.Body}); err != nil {
 			return nil, err
 		}
 	}

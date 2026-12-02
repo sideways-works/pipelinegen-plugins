@@ -8,7 +8,8 @@
      "body": "{\"statuses\": [{\"context\": \"pipelinegen/review\", \"state\": \"failure\", \"description\": \"1 of 3 suites failed\"}]}"},
     {"method": "GET", "path": "/api/v3/repos/team/app/commits/1111111111111111111111111111111111111111", "status": 200, "body": "{\"commit\": {\"message\": \"Fix the cart\\n\\nwith a body\"}}"},
     {"method": "GET", "path": "/api/v3/repos/team/app/issues/7/comments", "query": "per_page=100&page=1", "status": 200, "body": "[]"},
-    {"method": "POST", "path": "/api/v3/repos/team/app/issues/7/comments", "status": 201, "body": "{}"}
+    {"method": "POST", "path": "/api/v3/repos/team/app/issues/7/comments", "status": 201, "body": "{}"},
+    {"method": "PATCH", "path": "/api/v3/repos/team/app/pulls/7", "status": 200, "body": "{\"state\": \"closed\"}"}
   ],
   "calls": {
     "changes": {"base": "main"},
@@ -16,6 +17,7 @@
     "statuses": {"commit": "1111111111111111111111111111111111111111"},
     "subject": {"commit": "1111111111111111111111111111111111111111"},
     "comment": {"change": "pr-7", "marker": "<!-- pipelinegen -->", "body": "<!-- pipelinegen --> 3 suites"},
+    "close": {"change": "pr-7", "comment": "Landed on main as 3333333333333333333333333333333333333333 by train 1."},
     "links": {"commit": "1111111111111111111111111111111111111111", "change": "pr-7"}
   },
   "forks": ["pr-8"],

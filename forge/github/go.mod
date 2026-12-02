@@ -2,7 +2,7 @@ module github.com/sideways-works/pipelinegen-plugins/forge/github
 
 go 1.27.1
 
-require github.com/sideways-works/pipelinegen v0.7.0
+require github.com/sideways-works/pipelinegen v0.13.0-rc.6
 
 require (
 	github.com/bazelbuild/buildtools v0.0.0-20260904073137-eaa4d125b423 // indirect

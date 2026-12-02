@@ -40,12 +40,13 @@ API (`https://git.example.com/api/v3`).
 
 | Call | What it does |
 |---|---|
-| `describe` | the capabilities changes, statuses, comment, draft, labels, ready_since, forks and head_ref; `https://api.github.com` as its API host; `Authorization: Bearer` for the tokens of the read, changes and report purposes; statuses up to 140 characters and comments up to 65536, in Markdown with Mermaid |
+| `describe` | the capabilities changes, statuses, comment, draft, labels, ready_since, forks, head_ref and land; `https://api.github.com` as its API host; `Authorization: Bearer` for the tokens of the read, changes and report purposes; statuses up to 140 characters and comments up to 65536, in Markdown with Mermaid |
 | `identify` | a remote on github.com, or on the host of a configured API, by its `owner/name`; a pull request's head is fetched by `refs/pull/{id}/head` |
-| `changes` | the open pull requests onto a base, up to ten pages of a hundred, with their head, branch, draft state and labels, narrowed by the run's filters (draft, labels, the head branch's pattern); with `ready_since`, when each was last marked ready, from its timeline, twenty timelines a round |
+| `changes` | the open pull requests onto a base, up to ten pages of a hundred, with their head, branch, draft state, labels, title and author (the login, at `<id>+<login>@users.noreply.github.com`, the address GitHub credits to the account), narrowed by the run's filters (draft, labels, the head branch's pattern); with `ready_since`, when each was last marked ready, from its timeline, twenty timelines a round |
 | `status`, `statuses` | sets a commit status; reads a commit's newest status per context. A commit GitHub doesn't know has none |
 | `subject` | a commit's subject line |
 | `comment` | keeps one comment on a pull request: the oldest whose body starts with the marker, on a line of its own or alone, is updated when its text differs, one is made when there is none, and the others that start with the marker are deleted. A comment that only quotes the marker further down is someone else's and stays |
+| `close` | closes a pull request a train landed: a comment with the train's words, then the pull request closed |
 | `links` | a commit's, a file's and a pull request's page |
 
 A pull request runs only when its head's repository has the base

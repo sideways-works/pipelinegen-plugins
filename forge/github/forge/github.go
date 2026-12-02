@@ -53,7 +53,7 @@ func Describe(version string) plugin.Description {
 		Protocol: plugin.Protocol, Kind: plugin.KindForge, Name: "github", Version: version,
 		Capabilities: []string{
 			plugin.CapChanges, plugin.CapStatuses, plugin.CapComment, plugin.CapDraft, plugin.CapLabels,
-			plugin.CapReadySince, plugin.CapForks, plugin.CapHeadRef,
+			plugin.CapReadySince, plugin.CapForks, plugin.CapHeadRef, plugin.CapLand,
 		},
 		APIHosts:        []string{DefaultAPI},
 		RequestHeaders:  []string{"Accept", "X-Github-Api-Version", "Content-Type"},
@@ -224,6 +224,8 @@ func Round(call string, req plugin.ExchangeRequest, read Body) (plugin.Round, er
 		return subject(c, req, read)
 	case plugin.CallComment:
 		return comment(c, req, read)
+	case plugin.CallClose:
+		return closeChange(c, req, read)
 	}
 
 	return plugin.Round{}, fmt.Errorf("%w: no call %q", ErrGitHub, call)
