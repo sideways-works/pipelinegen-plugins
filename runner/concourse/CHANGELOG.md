@@ -6,6 +6,12 @@ Every release of concourse-runner, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-02
+
+### Added
+
+- `batches_in_flight: {<suite>: <n>}` in the runner's config: a build of a suite it names runs at most n batches at once, the rest as those end; every other suite still runs all of a build's batches at once
+
 ## [0.11.0] - 2026-12-02
 
 ### Added

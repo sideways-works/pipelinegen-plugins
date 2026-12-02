@@ -74,6 +74,8 @@ type gen struct {
 	included map[string]M
 	// uncached are the suites whose tasks keep no job cache (caches.without).
 	uncached map[string]bool
+	// inFlight caps how many batches of a build of a suite run at once (batches_in_flight).
+	inFlight map[string]int
 	// workerWait is added to every step's limit, for the wait for a worker.
 	workerWait int
 }
@@ -105,7 +107,7 @@ func GenerateAll(spec plugin.Spec, pkgs Packages, root string, config map[string
 
 	g := &gen{
 		spec: spec, ci: ci, place: conf.place, runs: map[string]plugin.SpecRun{}, suites: map[string]plugin.SpecSuite{}, pkgs: pkgs,
-		workerWait: conf.wait, uncached: conf.uncached,
+		workerWait: conf.wait, uncached: conf.uncached, inFlight: conf.inFlight,
 	}
 
 	for _, r := range spec.Runs {
@@ -1149,9 +1151,10 @@ func (g *gen) suiteJob(run, suite string) (M, error) {
 	work = append(work, g.prepare(run, suite)...)
 	work = append(work,
 		M{
-			// every batch at once: the batches step deals at most as many as
-			// should run together, and across alone runs one at a time
-			"across":    []any{M{"var": "batch", "values": "((.:batches))", "max_in_flight": "all"}},
+			// every batch at once unless the config caps the suite: the batches
+			// step deals at most as many as should run together, and across alone
+			// runs one at a time
+			"across":    []any{M{"var": "batch", "values": "((.:batches))", "max_in_flight": g.batchesInFlight(suite)}},
 			"fail_fast": false,
 			"do":        []any{g.batchStep(run, suite)},
 		},
@@ -1219,6 +1222,16 @@ func (g *gen) suiteJob(run, suite string) (M, error) {
 	}
 
 	return job, nil
+}
+
+// batchesInFlight is how many batches of one build of the suite run at once: batches_in_flight in the
+// runner's config, else all.
+func (g *gen) batchesInFlight(suite string) any {
+	if n := g.inFlight[suite]; n > 0 {
+		return n
+	}
+
+	return "all"
 }
 
 const (

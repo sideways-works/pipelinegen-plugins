@@ -143,6 +143,14 @@ nothing at its end; point its build caches at a remote cache instead
 file's own `caches:` are the task file's: a suite that runs task files
 drops them there. A name that is no suite of the spec is refused.
 
+It also takes `batches_in_flight: {<suite>: <n>, ...}`: a build of a
+suite named here runs at most n of its batches at once, and each other
+batch starts as one of them ends. A suite it doesn't name runs every
+batch of a build at once, as it always has. Use it when a suite is dealt
+more batches than its workers hold side by side, so a build's later
+batches wait their turn inside the build instead of crowding the workers.
+A name that is no suite of the spec is refused, and so is a cap below 1.
+
 The runner refuses, before it writes anything, a key it doesn't know, a
 rule with an unknown `for`, without `tags` or with an empty tag, one that
 names a run or a suite its `for` can't have or the spec lacks, and one that

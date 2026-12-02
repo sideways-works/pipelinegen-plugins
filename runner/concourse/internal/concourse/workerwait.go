@@ -13,12 +13,13 @@ import (
 // defaultWorkerWaitMinutes is how long a step may wait for a worker when the config leaves it out.
 const defaultWorkerWaitMinutes = 480
 
-// own is what the runner's config block says: where steps run, how long each may wait for a worker, and
-// which suites' tasks keep no job cache.
+// own is what the runner's config block says: where steps run, how long each may wait for a worker,
+// which suites' tasks keep no job cache, and how many batches of a build each suite runs at once.
 type own struct {
 	place    placer
 	wait     int
 	uncached map[string]bool
+	inFlight map[string]int
 }
 
 // fromConfig reads the runner's config block.
@@ -43,7 +44,32 @@ func fromConfig(spec plugin.Spec, block map[string]any) (own, error) {
 		return own{}, err
 	}
 
-	return own{place: place, wait: wait, uncached: uncached}, nil
+	inFlight, err := batchesInFlight(spec, conf)
+	if err != nil {
+		return own{}, err
+	}
+
+	return own{place: place, wait: wait, uncached: uncached, inFlight: inFlight}, nil
+}
+
+// batchesInFlight is batches_in_flight, each a suite of the spec with a cap of 1 or more, so a typo
+// never leaves a suite uncapped.
+func batchesInFlight(spec plugin.Spec, conf runnerConfig) (map[string]int, error) {
+	for name, n := range conf.BatchesInFlight {
+		if !hasSuite(spec, name) {
+			return nil, fmt.Errorf("%w: the runner's config: batches_in_flight names %q, which is no suite", ErrPlacement, name)
+		}
+
+		if n < 1 {
+			return nil, fmt.Errorf("%w: the runner's config: batches_in_flight.%s is %d; it takes 1 or more", ErrPlacement, name, n)
+		}
+	}
+
+	return conf.BatchesInFlight, nil
+}
+
+func hasSuite(spec plugin.Spec, name string) bool {
+	return slices.ContainsFunc(spec.Suites, func(s plugin.SpecSuite) bool { return s.Name == name })
 }
 
 // uncachedSuites are caches.without, each a suite of the spec, so a typo never leaves a suite's cache in.
@@ -54,7 +80,7 @@ func uncachedSuites(spec plugin.Spec, conf runnerConfig) (map[string]bool, error
 	}
 
 	for _, name := range conf.Caches.Without {
-		if !slices.ContainsFunc(spec.Suites, func(s plugin.SpecSuite) bool { return s.Name == name }) {
+		if !hasSuite(spec, name) {
 			return nil, fmt.Errorf("%w: the runner's config: caches.without names %q, which is no suite", ErrPlacement, name)
 		}
 

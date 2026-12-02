@@ -44,6 +44,8 @@ type runnerConfig struct {
 	WorkerWaitMinutes *int `json:"worker_wait_minutes"`
 	// Caches says which suites' tasks keep no job cache.
 	Caches *cachesConfig `json:"caches"`
+	// BatchesInFlight caps, by suite, how many batches of one build run at once.
+	BatchesInFlight map[string]int `json:"batches_in_flight"`
 }
 
 // cachesConfig names the suites whose prepare and batch tasks get no job cache: their `cache` directory
