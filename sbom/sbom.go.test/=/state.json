@@ -1,0 +1,10 @@
+{
+  "label": "//sbom/go:test",
+  "state": "passed",
+  "updated": "2026-12-02T02:10:43.462241965Z",
+  "seconds": 50.302101779,
+  "cpu_seconds": 118.952969,
+  "cpu_wall": 50.313834941,
+  "cpu_stall": 5.971094,
+  "peak_mb": 1216
+}
