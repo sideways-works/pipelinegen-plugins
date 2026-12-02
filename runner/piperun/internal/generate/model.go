@@ -68,6 +68,9 @@ type Job struct {
 	Steps  []Step              `yaml:"steps"`
 	Hooks  *Hooks              `yaml:"hooks,omitempty"`
 	Retry  *Retry              `yaml:"retry,omitempty"`
+	// Trust "pinned" holds the whole job to pinned tools: no checkout, no shell, no cache, only artifacts
+	// as inputs. In a change's build only such a job, or a pinned hook, gets a secret that writes.
+	Trust string `yaml:"trust,omitempty"`
 }
 
 // Hooks are steps run as the job ends: Failed when a step failed or errored, Stopped when a person

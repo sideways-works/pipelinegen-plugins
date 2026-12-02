@@ -7,7 +7,11 @@
                 {"suite": "sandboxes", "records": true, "minutes": 240, "minutes_key": "suites.sandboxes.minutes"},
                 {"suite": "web", "records": true, "minutes": 45, "minutes_key": "suites.web.minutes", "params": {"NODE_OPTIONS": "--max-old-space-size=4096"}, "secrets": {"batch": {"API_KEY": "web_test_key"}}}]},
     {"name": "nightly", "trigger": {"kind": "timer", "branch": "main", "timer": {"start": "3:00", "stop": "4:00", "location": "Europe/Berlin"}},
-     "suites": [{"suite": "go", "records": true, "minutes": 30, "minutes_key": "suites.go.minutes"}]}
+     "suites": [{"suite": "go", "records": true, "minutes": 30, "minutes_key": "suites.go.minutes"}]},
+    {"name": "pr", "trigger": {"kind": "pull_requests", "base": "main", "draft": false, "labels_without": ["wip"]},
+     "suites": [{"suite": "go", "minutes": 30, "minutes_key": "suites.go.minutes", "params": {"BAZELISK_HOME": "{cache}/bazelisk"}},
+                {"suite": "sandboxes", "minutes": 240, "minutes_key": "suites.sandboxes.minutes"},
+                {"suite": "web", "minutes": 45, "minutes_key": "suites.web.minutes", "params": {"NODE_OPTIONS": "--max-old-space-size=4096"}, "secrets": {"batch": {"API_KEY": "web_test_key"}}}]}
   ],
   "suites": [
     {"name": "go", "run_slice": "", "image": "golang", "parallel": 4, "steps": {"drivers": ["go"]}},
@@ -15,7 +19,7 @@
     {"name": "web", "run_slice": "", "image": "node", "parallel": 2, "privileged": true, "steps": {"prepare": true, "drivers": ["playwright"]}}
   ],
   "tools": [
-    {"name": "pipelinegen", "kind": "pipelinegen", "repository": "sideways-works/pipelinegen", "version": "v0.12.0", "sha256": "404d99d5012144717f8b5358b681cd02bf26a138afc161b828e188507049bf76"},
+    {"name": "pipelinegen", "kind": "pipelinegen", "repository": "sideways-works/pipelinegen", "version": "v0.13.0-rc.5", "sha256": "404d99d5012144717f8b5358b681cd02bf26a138afc161b828e188507049bf76"},
     {"name": "bazelisk", "kind": "bazelisk", "version": "v1.30.0", "sha256": "a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8"}
   ],
   "config_files": ["pipelinegen.yaml"],

@@ -18,7 +18,7 @@ flowchart LR
   core -- "spec" --> runner[piperun-runner]
   include["the include fragment"] --> runner
   runner -- "piperun.yaml" --> ci[piperun]
-  ci -- "plan, tree, batches, report batch-end, report suite" --> core
+  ci -- "plan, deal, tested, report batch-end, report suite" --> core
   ci -- "ci batch &lt;suite&gt; /ci" --> program["the CI program"]
   program -- "slice setup-end, list, start, end" --> core
 ```
@@ -30,10 +30,37 @@ For each run, a pipeline with one trigger and these jobs, each starting
 
 | Job | What it runs |
 |---|---|
-| `plan` | `pipelinegen plan` for the commit, in one step as the Concourse runner plans a branch's; for a branch or continuous run with `--gate`, so the commit is handed on only when this build wrote its plan, and a commit planned before starts no suite. Then, per suite, a step that deals it as the Concourse runner's `start` task: `tree` writes the suite's gate, and when it is open `batches` deals the selected slices, once for every batch. Each suite's dealing is an output named after the suite. A plan job that failed or was stopped (its `hooks.failed` and `hooks.stopped`) ends each suite of the run with `pipelinegen report suite`, as the Concourse runner's `report-error` ends a suite job that broke or was aborted, so no status the plan posted stays pending. |
+| `plan` | `pipelinegen plan` for the commit, in one step as the Concourse runner plans a branch's; for a branch or continuous run with `--gate`, so the commit is handed on only when this build wrote its plan, and a commit planned before starts no suite. Then, per suite, a pinned step, `pipelinegen deal`, that deals it as the Concourse runner's `start` task: it writes the suite's gate, and when it is open records the start and deals the selected slices, once for every batch, with the config and the tested commit beside them. Each suite's dealing is an output named after the suite. A plan job that failed or was stopped (its `hooks.failed` and `hooks.stopped`) ends each suite of the run with `pipelinegen report suite`, as the Concourse runner's `report-error` ends a suite job that broke or was aborted, so no status the plan posted stays pending. |
 | `ci-build` | The CI program's Bazel target, built with the pinned Bazelisk in a cache of its own (`ci-bazel`), and handed on as the output `ci` (the directory `ci-bin`) |
 | `<suite>-batches` | After `plan` and `ci-build`, and only when the suite's gate is open (`if: values.plan.gate_<suite>.length > 0`): a `matrix` of the suite's batches, `batch: ["0", ..., "N-1"]` for its `parallel` N (4 unless set; no matrix for one), numbered as pipelinegen numbers them. Its step runs pipelinegen's batch `PIPERUN_MATRIX_BATCH` through the CI program, `./ci-bin/ci batch <suite> /ci`; a batch past those pipelinegen dealt ends at once. An `always` hook runs `pipelinegen report batch-end` for the batch, however the step ended. |
 | `<suite>` | After `plan` and the suite's batches however they ended (`when: ended`): `pipelinegen report suite`, which writes the suite's end and status, and fails when the suite didn't pass. A branch or continuous run ends a suite only when the plan handed the commit on. |
+
+A pull request's run builds each open pull request against its base with
+piperun's `change` trigger, named `change`: the run's base, `draft`,
+`labels`, `labels_without` and `head`, `forks: false`, as a fork's build
+gets no secret to plan with, and `rebuild_on_base: true`, so every open
+change is built again when its base moves, as the Concourse runner's sweep
+hands a stalled head on. Its planning takes two jobs, as the Concourse
+runner's takes two tasks, so the change's code never runs where a secret
+that writes is:
+
+| Job | What it runs |
+|---|---|
+| `plan` | `pipelinegen plan --out`: the change planned in its checkout, the head merged into the base's tip `PIPERUN_CHANGE_BASE_SHA`, which runs the change's code (Bazel reads its build files) and so holds only secrets that read: the read purpose's token and ssh key and a store plugin's reading key. It writes no record and no status, and hands the plan and the config on as the output `plan`. A plan job that failed or was stopped ends each suite of the run, as a branch's does. |
+| `write` | A pinned job (`trust: pinned`), the only kind that holds a secret that writes in a change's build: no checkout, no shell, no cache. `pipelinegen plan --from plan --gate` writes the plan job's plan, as the Concourse runner's write task does, and `pipelinegen deal` deals each suite. Both take the change from piperun (`PIPERUN_COMMIT`, `PIPERUN_CHANGE_*`) and fetch its commits from the run's remote (`--fetch`), never from the plan job, which ran its code; the write fails unless the plan is of that change. A write that failed or was stopped ends each suite, with the config the plan job handed on. |
+
+`ci-build` and each suite's batches run `pipelinegen tested` first, which
+puts their checkout at the commit the run tests, the head merged into the
+base's tip, from the checkout alone; a batch fails unless that is the
+commit `deal` dealt the suite for. The batches follow `write`'s gates and
+take its dealing. Each suite's end is a pinned job too: `report suite`
+with the config `deal` copied and the run from `deal`'s run file, which
+the pinned `write` wrote.
+
+A pull request's plan reads with the read purpose's token alone, so the
+config must give `github.tokens.read` a token that only reads: piperun
+gives no secret that writes to a step that runs a change's code, and the
+runner refuses a run whose plan would hold one.
 
 A suite's last job is named after the suite, so a job of the include file
 waits for a suite as `after: [<suite>]`, and starts only once the suite
@@ -88,8 +115,10 @@ writing token in a pull request's build: pipelinegen takes the batch from
 the variable `PIPELINEGEN_BATCH_FROM` names, `PIPERUN_MATRIX_BATCH`
 (`PIPELINEGEN_BATCH=0` without a matrix), and `--source .` names the
 checkout as the tree the slices ran on, where the batch's journal names
-`/ci/source`. A batch pipelinegen didn't deal has nothing to end. This
-needs pipelinegen v0.13.0-rc.3 or later.
+`/ci/source`. A batch pipelinegen didn't deal has nothing to end.
+
+The pipeline's steps call `pipelinegen deal` and `tested`, so the runner
+refuses a pin of pipelinegen before v0.13.0-rc.5.
 
 Triggers follow the run's: a branch is a `git` trigger named `push`, and a
 continuous run adds `mode: continuous`; a timer is a `cron` trigger named
@@ -176,7 +205,7 @@ repository, and may not use YAML merge keys (`<<`).
 The runner refuses these by name rather than write a pipeline that would
 not do what the config says:
 
-- a pull request's or a forge's run;
+- a forge's run;
 - a suite with whole-suite checks, which are Concourse tasks;
 - a suite of task files (`run_slice`): on piperun a suite runs by its
   steps, through the CI program;
@@ -186,7 +215,7 @@ not do what the config says:
 
 A suite whose `batches` or `batch_minutes` makes pipelinegen deal more
 batches than its `parallel` can't be told from the spec, which carries
-`parallel` alone: the `plan` job's dealing fails for it, saying so, rather
+`parallel` alone: the dealing (`deal --most`) fails for it, saying so, rather
 than leave the batches past the matrix unrun.
 
 The suites' packages and cached images are left to the CI program: the

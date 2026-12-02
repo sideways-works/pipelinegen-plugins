@@ -41,7 +41,7 @@ tools:
     url: https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-linux-amd64
     sha256: a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8
   pipelinegen:
-    url: https://github.com/sideways-works/pipelinegen/releases/download/v0.12.0/pipelinegen-linux-amd64
+    url: https://github.com/sideways-works/pipelinegen/releases/download/v0.13.0-rc.5/pipelinegen-linux-amd64
     sha256: 404d99d5012144717f8b5358b681cd02bf26a138afc161b828e188507049bf76
 resources:
   source:
@@ -249,6 +249,21 @@ pipelines:
                 from: file
                 path: .pipelinegen/handoff/gate.json
           - name: deal go
+            run:
+              - /piperun/tools/pipelinegen
+              - deal
+              - --run
+              - main
+              - --suite
+              - go
+              - --trigger
+              - .
+              - --out
+              - .pipelinegen/dealt/go
+              - --handoff
+              - .pipelinegen/handoff/gate.json
+              - --most
+              - "4"
             image: golang
             env:
               PIPELINEGEN_PIPELINE_STEP: "1"
@@ -265,31 +280,29 @@ pipelines:
               - pipelinegen
             outputs:
               go: .pipelinegen/dealt/go
+            trust: pinned
             rerun: safe
             values:
               gate_go:
                 type: list
                 from: file
                 path: .pipelinegen/dealt/go/gate/gate.json
-            shell: |
-              mkdir -p .pipelinegen/dealt/go/gate .pipelinegen/dealt/go/batches
-              if ! grep -q '"1"' .pipelinegen/handoff/gate.json; then
-                echo '[]' > .pipelinegen/dealt/go/gate/gate.json
-                echo '[]' > .pipelinegen/dealt/go/batches/batches.json
-                echo 'this build handed the commit on to no suite: go runs nothing'
-                exit 0
-              fi
-              /piperun/tools/pipelinegen tree --run main --suite go --trigger . --out .pipelinegen/tree/go --gate .pipelinegen/dealt/go/gate
-              if ! grep -q '"1"' .pipelinegen/dealt/go/gate/gate.json; then
-                echo '[]' > .pipelinegen/dealt/go/batches/batches.json
-                exit 0
-              fi
-              /piperun/tools/pipelinegen batches --run main --suite go --trigger . --out .pipelinegen/dealt/go/batches --root .
-              if [ -e .pipelinegen/dealt/go/batches/4 ]; then
-                echo 'pipelinegen dealt go more batches than the 4 its parallel runs: give the suite no batches or batch_minutes above its parallel' >&2
-                exit 1
-              fi
           - name: deal sandboxes
+            run:
+              - /piperun/tools/pipelinegen
+              - deal
+              - --run
+              - main
+              - --suite
+              - sandboxes
+              - --trigger
+              - .
+              - --out
+              - .pipelinegen/dealt/sandboxes
+              - --handoff
+              - .pipelinegen/handoff/gate.json
+              - --most
+              - "1"
             image: golang
             env:
               PIPELINEGEN_PIPELINE_STEP: "1"
@@ -306,31 +319,29 @@ pipelines:
               - pipelinegen
             outputs:
               sandboxes: .pipelinegen/dealt/sandboxes
+            trust: pinned
             rerun: safe
             values:
               gate_sandboxes:
                 type: list
                 from: file
                 path: .pipelinegen/dealt/sandboxes/gate/gate.json
-            shell: |
-              mkdir -p .pipelinegen/dealt/sandboxes/gate .pipelinegen/dealt/sandboxes/batches
-              if ! grep -q '"1"' .pipelinegen/handoff/gate.json; then
-                echo '[]' > .pipelinegen/dealt/sandboxes/gate/gate.json
-                echo '[]' > .pipelinegen/dealt/sandboxes/batches/batches.json
-                echo 'this build handed the commit on to no suite: sandboxes runs nothing'
-                exit 0
-              fi
-              /piperun/tools/pipelinegen tree --run main --suite sandboxes --trigger . --out .pipelinegen/tree/sandboxes --gate .pipelinegen/dealt/sandboxes/gate
-              if ! grep -q '"1"' .pipelinegen/dealt/sandboxes/gate/gate.json; then
-                echo '[]' > .pipelinegen/dealt/sandboxes/batches/batches.json
-                exit 0
-              fi
-              /piperun/tools/pipelinegen batches --run main --suite sandboxes --trigger . --out .pipelinegen/dealt/sandboxes/batches --root .
-              if [ -e .pipelinegen/dealt/sandboxes/batches/1 ]; then
-                echo 'pipelinegen dealt sandboxes more batches than the 1 its parallel runs: give the suite no batches or batch_minutes above its parallel' >&2
-                exit 1
-              fi
           - name: deal web
+            run:
+              - /piperun/tools/pipelinegen
+              - deal
+              - --run
+              - main
+              - --suite
+              - web
+              - --trigger
+              - .
+              - --out
+              - .pipelinegen/dealt/web
+              - --handoff
+              - .pipelinegen/handoff/gate.json
+              - --most
+              - "2"
             image: golang
             env:
               PIPELINEGEN_PIPELINE_STEP: "1"
@@ -347,30 +358,13 @@ pipelines:
               - pipelinegen
             outputs:
               web: .pipelinegen/dealt/web
+            trust: pinned
             rerun: safe
             values:
               gate_web:
                 type: list
                 from: file
                 path: .pipelinegen/dealt/web/gate/gate.json
-            shell: |
-              mkdir -p .pipelinegen/dealt/web/gate .pipelinegen/dealt/web/batches
-              if ! grep -q '"1"' .pipelinegen/handoff/gate.json; then
-                echo '[]' > .pipelinegen/dealt/web/gate/gate.json
-                echo '[]' > .pipelinegen/dealt/web/batches/batches.json
-                echo 'this build handed the commit on to no suite: web runs nothing'
-                exit 0
-              fi
-              /piperun/tools/pipelinegen tree --run main --suite web --trigger . --out .pipelinegen/tree/web --gate .pipelinegen/dealt/web/gate
-              if ! grep -q '"1"' .pipelinegen/dealt/web/gate/gate.json; then
-                echo '[]' > .pipelinegen/dealt/web/batches/batches.json
-                exit 0
-              fi
-              /piperun/tools/pipelinegen batches --run main --suite web --trigger . --out .pipelinegen/dealt/web/batches --root .
-              if [ -e .pipelinegen/dealt/web/batches/2 ]; then
-                echo 'pipelinegen dealt web more batches than the 2 its parallel runs: give the suite no batches or batch_minutes above its parallel' >&2
-                exit 1
-              fi
         hooks:
           failed:
             - name: end of go
@@ -974,6 +968,19 @@ pipelines:
             trust: pinned
             rerun: safe
           - name: deal go
+            run:
+              - /piperun/tools/pipelinegen
+              - deal
+              - --run
+              - nightly
+              - --suite
+              - go
+              - --trigger
+              - .
+              - --out
+              - .pipelinegen/dealt/go
+              - --most
+              - "4"
             image: golang
             env:
               PIPELINEGEN_PIPELINE_STEP: "1"
@@ -990,24 +997,13 @@ pipelines:
               - pipelinegen
             outputs:
               go: .pipelinegen/dealt/go
+            trust: pinned
             rerun: safe
             values:
               gate_go:
                 type: list
                 from: file
                 path: .pipelinegen/dealt/go/gate/gate.json
-            shell: |
-              mkdir -p .pipelinegen/dealt/go/gate .pipelinegen/dealt/go/batches
-              /piperun/tools/pipelinegen tree --run nightly --suite go --trigger . --out .pipelinegen/tree/go --gate .pipelinegen/dealt/go/gate
-              if ! grep -q '"1"' .pipelinegen/dealt/go/gate/gate.json; then
-                echo '[]' > .pipelinegen/dealt/go/batches/batches.json
-                exit 0
-              fi
-              /piperun/tools/pipelinegen batches --run nightly --suite go --trigger . --out .pipelinegen/dealt/go/batches --root .
-              if [ -e .pipelinegen/dealt/go/batches/4 ]; then
-                echo 'pipelinegen dealt go more batches than the 4 its parallel runs: give the suite no batches or batch_minutes above its parallel' >&2
-                exit 1
-              fi
         hooks:
           failed:
             - name: end of go
@@ -1061,3 +1057,916 @@ pipelines:
                 - pipelinegen
               trust: pinned
               rerun: safe
+  pr:
+    triggers:
+      change:
+        uses: change
+        with:
+          base: main
+          draft: false
+          forks: false
+          labels_without:
+            - wip
+          rebuild_on_base: true
+    jobs:
+      ci-build:
+        "on":
+          - change
+        timeout: 1h
+        steps:
+          - uses: git
+          - name: build //ci
+            image: golang
+            caches:
+              ci-bazel: /ci/cache
+            tools:
+              - pipelinegen
+              - bazelisk
+            outputs:
+              ci: ci-bin
+            shell: |
+              /piperun/tools/pipelinegen tested --run pr --trigger .
+              export BAZELISK_HOME=/ci/cache/bazelisk
+              bazel() { /piperun/tools/bazelisk --output_user_root=/ci/cache/bazel "$@"; }
+              trap 'bazel shutdown' EXIT
+              bazel build //ci
+              mkdir -p ci-bin
+              cp -L "$(bazel info execution_root)/$(bazel cquery --output=files //ci)" ci-bin/ci
+      go:
+        "on":
+          - change
+        after:
+          - write
+          - job: go-batches
+            when: ended
+        if: values.write.handoff.length > 0
+        inputs:
+          pipelinegen:
+            artifact: write/go
+        timeout: 20m
+        steps:
+          - name: end of go
+            run:
+              - /piperun/tools/pipelinegen
+              - report
+              - suite
+              - --root
+              - pipelinegen
+              - --batches
+              - pipelinegen/batches
+            image: golang
+            env:
+              PIPELINEGEN_PIPELINE_STEP: "1"
+              PIPELINEGEN_RUN: pr
+              PIPELINEGEN_RUN_FILE: pipelinegen/gate/run.json
+              PIPELINEGEN_SUITE: go
+              PIPELINEGEN_TRIGGER: .
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+            secrets:
+              PIPELINEGEN_CHANGES_TOKEN: github_changes
+              PIPELINEGEN_READ_TOKEN: github_read
+              PIPELINEGEN_REPORT_TOKEN: github_report
+              PIPELINEGEN_STORE_TOKEN: github_store
+            tools:
+              - pipelinegen
+            trust: pinned
+            rerun: safe
+        retry:
+          "on":
+            - crash
+            - exit:4
+          attempts: 5
+        trust: pinned
+      go-batches:
+        "on":
+          - change
+        after:
+          - write
+          - ci-build
+        if: values.write.gate_go.length > 0
+        needs: w.memory.total >= 8 * GiB
+        inputs:
+          ci-bin:
+            artifact: ci-build/ci
+          pipelinegen:
+            artifact: write/go
+        timeout: 50m
+        matrix:
+          batch:
+            - "0"
+            - "1"
+            - "2"
+            - "3"
+        steps:
+          - uses: git
+          - name: go
+            image: golang
+            env:
+              BAZELISK_HOME: /ci/cache/bazelisk
+              PIPELINEGEN_RECORD: "false"
+              PIPELINEGEN_RUN: pr
+              PIPELINEGEN_RUN_FILE: batches/run.json
+              PIPELINEGEN_SUITE: go
+            caches:
+              ci-golang: /ci/cache
+            tools:
+              - pipelinegen
+            outputs:
+              coverage: .pipelinegen/batch/coverage
+              result: .pipelinegen/batch/result
+            shell: |
+              b=${PIPERUN_MATRIX_BATCH:-0}
+              if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
+                echo "pipelinegen dealt no batch $b: nothing to run"
+                exit 0
+              fi
+              /piperun/tools/pipelinegen tested --run pr --trigger . --expect pipelinegen/tested
+              mkdir -p /ci/tools .pipelinegen/batch/result .pipelinegen/batch/coverage
+              cp /piperun/tools/pipelinegen /ci/tools/pipelinegen
+              cp -R pipelinegen/batches /ci/batches
+              ln -s "$PWD"/.pipelinegen/batch/result /ci/result
+              ln -s "$PWD"/.pipelinegen/batch/coverage /ci/coverage
+              export PIPELINEGEN_BATCH="$b"
+              ./ci-bin/ci batch go /ci
+        hooks:
+          always:
+            - name: end of the batch
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - batch-end
+                - --batches
+                - pipelinegen/batches
+                - --result
+                - .pipelinegen/batch/result
+                - --source
+                - .
+              image: golang
+              env:
+                PIPELINEGEN_BATCH_FROM: PIPERUN_MATRIX_BATCH
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: go
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+      plan:
+        "on":
+          - change
+        timeout: 1h
+        steps:
+          - uses: git
+          - name: plan
+            image: golang
+            env:
+              PIPELINEGEN_BAZELISK: /piperun/tools/bazelisk
+              PIPELINEGEN_PIPELINE_STEP: "1"
+              PIPELINEGEN_RUN: pr
+              PIPELINEGEN_TRIGGER: .
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+            secrets:
+              PIPELINEGEN_READ_TOKEN: github_read
+            caches:
+              planner: /cache
+            tools:
+              - pipelinegen
+              - bazelisk
+            outputs:
+              plan: .pipelinegen/plan
+            rerun: safe
+            shell: |
+              /piperun/tools/pipelinegen plan --run pr --trigger . --root . --cache /cache --out .pipelinegen/plan
+              cp pipelinegen.yaml .pipelinegen/plan/
+        hooks:
+          failed:
+            - name: end of go
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - .
+                - --batches
+                - .pipelinegen/dealt/go/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: go
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+            - name: end of sandboxes
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - .
+                - --batches
+                - .pipelinegen/dealt/sandboxes/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: sandboxes
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+            - name: end of web
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - .
+                - --batches
+                - .pipelinegen/dealt/web/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: web
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+          stopped:
+            - name: end of go
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - .
+                - --batches
+                - .pipelinegen/dealt/go/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: go
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+            - name: end of sandboxes
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - .
+                - --batches
+                - .pipelinegen/dealt/sandboxes/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: sandboxes
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+            - name: end of web
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - .
+                - --batches
+                - .pipelinegen/dealt/web/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: web
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+      sandboxes:
+        "on":
+          - change
+        after:
+          - write
+          - job: sandboxes-batches
+            when: ended
+        if: values.write.handoff.length > 0
+        inputs:
+          pipelinegen:
+            artifact: write/sandboxes
+        timeout: 20m
+        steps:
+          - name: end of sandboxes
+            run:
+              - /piperun/tools/pipelinegen
+              - report
+              - suite
+              - --root
+              - pipelinegen
+              - --batches
+              - pipelinegen/batches
+            image: golang
+            env:
+              PIPELINEGEN_PIPELINE_STEP: "1"
+              PIPELINEGEN_RUN: pr
+              PIPELINEGEN_RUN_FILE: pipelinegen/gate/run.json
+              PIPELINEGEN_SUITE: sandboxes
+              PIPELINEGEN_TRIGGER: .
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+            secrets:
+              PIPELINEGEN_CHANGES_TOKEN: github_changes
+              PIPELINEGEN_READ_TOKEN: github_read
+              PIPELINEGEN_REPORT_TOKEN: github_report
+              PIPELINEGEN_STORE_TOKEN: github_store
+            tools:
+              - pipelinegen
+            trust: pinned
+            rerun: safe
+        retry:
+          "on":
+            - crash
+            - exit:4
+          attempts: 5
+        trust: pinned
+      sandboxes-batches:
+        "on":
+          - change
+        after:
+          - write
+          - ci-build
+        if: values.write.gate_sandboxes.length > 0
+        needs: w.memory.total >= 8 * GiB
+        inputs:
+          ci-bin:
+            artifact: ci-build/ci
+          pipelinegen:
+            artifact: write/sandboxes
+        timeout: 260m
+        steps:
+          - uses: git
+          - name: sandboxes
+            image: golang
+            env:
+              PIPELINEGEN_RECORD: "false"
+              PIPELINEGEN_RUN: pr
+              PIPELINEGEN_RUN_FILE: batches/run.json
+              PIPELINEGEN_SUITE: sandboxes
+            caches:
+              ci-golang: /ci/cache
+            tools:
+              - pipelinegen
+            outputs:
+              coverage: .pipelinegen/batch/coverage
+              result: .pipelinegen/batch/result
+            nested: true
+            devices:
+              - /dev/kvm
+            shell: |
+              b=${PIPERUN_MATRIX_BATCH:-0}
+              if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
+                echo "pipelinegen dealt no batch $b: nothing to run"
+                exit 0
+              fi
+              /piperun/tools/pipelinegen tested --run pr --trigger . --expect pipelinegen/tested
+              mkdir -p /ci/tools .pipelinegen/batch/result .pipelinegen/batch/coverage
+              cp /piperun/tools/pipelinegen /ci/tools/pipelinegen
+              cp -R pipelinegen/batches /ci/batches
+              ln -s "$PWD"/.pipelinegen/batch/result /ci/result
+              ln -s "$PWD"/.pipelinegen/batch/coverage /ci/coverage
+              export PIPELINEGEN_BATCH="$b"
+              ./ci-bin/ci batch sandboxes /ci
+        hooks:
+          always:
+            - name: end of the batch
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - batch-end
+                - --batches
+                - pipelinegen/batches
+                - --result
+                - .pipelinegen/batch/result
+                - --source
+                - .
+              image: golang
+              env:
+                PIPELINEGEN_BATCH: "0"
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: sandboxes
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+      web:
+        "on":
+          - change
+        after:
+          - write
+          - job: web-batches
+            when: ended
+        if: values.write.handoff.length > 0
+        inputs:
+          pipelinegen:
+            artifact: write/web
+        timeout: 20m
+        steps:
+          - name: end of web
+            run:
+              - /piperun/tools/pipelinegen
+              - report
+              - suite
+              - --root
+              - pipelinegen
+              - --batches
+              - pipelinegen/batches
+            image: golang
+            env:
+              PIPELINEGEN_PIPELINE_STEP: "1"
+              PIPELINEGEN_RUN: pr
+              PIPELINEGEN_RUN_FILE: pipelinegen/gate/run.json
+              PIPELINEGEN_SUITE: web
+              PIPELINEGEN_TRIGGER: .
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+            secrets:
+              PIPELINEGEN_CHANGES_TOKEN: github_changes
+              PIPELINEGEN_READ_TOKEN: github_read
+              PIPELINEGEN_REPORT_TOKEN: github_report
+              PIPELINEGEN_STORE_TOKEN: github_store
+            tools:
+              - pipelinegen
+            trust: pinned
+            rerun: safe
+        retry:
+          "on":
+            - crash
+            - exit:4
+          attempts: 5
+        trust: pinned
+      web-batches:
+        "on":
+          - change
+        after:
+          - write
+          - ci-build
+        if: values.write.gate_web.length > 0
+        needs: w.memory.total >= 16 * GiB
+        inputs:
+          ci-bin:
+            artifact: ci-build/ci
+          pipelinegen:
+            artifact: write/web
+        timeout: 65m
+        matrix:
+          batch:
+            - "0"
+            - "1"
+        steps:
+          - uses: git
+          - name: web
+            image: node
+            env:
+              NODE_OPTIONS: --max-old-space-size=4096
+              PIPELINEGEN_RECORD: "false"
+              PIPELINEGEN_RUN: pr
+              PIPELINEGEN_RUN_FILE: batches/run.json
+              PIPELINEGEN_SUITE: web
+            secrets:
+              API_KEY: web_test_key
+            caches:
+              ci-node: /ci/cache
+            tools:
+              - pipelinegen
+            outputs:
+              coverage: .pipelinegen/batch/coverage
+              result: .pipelinegen/batch/result
+            nested: true
+            shell: |
+              b=${PIPERUN_MATRIX_BATCH:-0}
+              if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
+                echo "pipelinegen dealt no batch $b: nothing to run"
+                exit 0
+              fi
+              /piperun/tools/pipelinegen tested --run pr --trigger . --expect pipelinegen/tested
+              mkdir -p /ci/tools .pipelinegen/batch/result .pipelinegen/batch/coverage
+              cp /piperun/tools/pipelinegen /ci/tools/pipelinegen
+              cp -R pipelinegen/batches /ci/batches
+              ln -s "$PWD"/.pipelinegen/batch/result /ci/result
+              ln -s "$PWD"/.pipelinegen/batch/coverage /ci/coverage
+              export PIPELINEGEN_BATCH="$b"
+              ./ci-bin/ci batch web /ci
+        hooks:
+          always:
+            - name: end of the batch
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - batch-end
+                - --batches
+                - pipelinegen/batches
+                - --result
+                - .pipelinegen/batch/result
+                - --source
+                - .
+              image: golang
+              env:
+                PIPELINEGEN_BATCH_FROM: PIPERUN_MATRIX_BATCH
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: web
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+      write:
+        "on":
+          - change
+        after:
+          - plan
+        inputs:
+          plan:
+            artifact: plan/plan
+        timeout: 1h
+        steps:
+          - name: write the plan
+            run:
+              - /piperun/tools/pipelinegen
+              - plan
+              - --run
+              - pr
+              - --trigger
+              - .pipelinegen/change
+              - --fetch
+              - https://github.com/example/shop.git
+              - --from
+              - plan
+              - --gate
+              - .pipelinegen/handoff
+              - --cache
+              - .pipelinegen/cache
+            image: golang
+            env:
+              PIPELINEGEN_PIPELINE_STEP: "1"
+              PIPELINEGEN_RUN: pr
+              PIPELINEGEN_TRIGGER: .
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+            secrets:
+              PIPELINEGEN_CHANGES_TOKEN: github_changes
+              PIPELINEGEN_READ_TOKEN: github_read
+              PIPELINEGEN_REPORT_TOKEN: github_report
+              PIPELINEGEN_STORE_TOKEN: github_store
+            tools:
+              - pipelinegen
+            trust: pinned
+            rerun: safe
+            values:
+              handoff:
+                type: list
+                from: file
+                path: .pipelinegen/handoff/gate.json
+          - name: deal go
+            run:
+              - /piperun/tools/pipelinegen
+              - deal
+              - --run
+              - pr
+              - --suite
+              - go
+              - --trigger
+              - .pipelinegen/change
+              - --fetch
+              - https://github.com/example/shop.git
+              - --out
+              - .pipelinegen/dealt/go
+              - --handoff
+              - .pipelinegen/handoff/gate.json
+              - --most
+              - "4"
+            image: golang
+            env:
+              PIPELINEGEN_PIPELINE_STEP: "1"
+              PIPELINEGEN_RUN: pr
+              PIPELINEGEN_SUITE: go
+              PIPELINEGEN_TRIGGER: .
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+            secrets:
+              PIPELINEGEN_CHANGES_TOKEN: github_changes
+              PIPELINEGEN_READ_TOKEN: github_read
+              PIPELINEGEN_REPORT_TOKEN: github_report
+              PIPELINEGEN_STORE_TOKEN: github_store
+            tools:
+              - pipelinegen
+            outputs:
+              go: .pipelinegen/dealt/go
+            trust: pinned
+            rerun: safe
+            values:
+              gate_go:
+                type: list
+                from: file
+                path: .pipelinegen/dealt/go/gate/gate.json
+          - name: deal sandboxes
+            run:
+              - /piperun/tools/pipelinegen
+              - deal
+              - --run
+              - pr
+              - --suite
+              - sandboxes
+              - --trigger
+              - .pipelinegen/change
+              - --fetch
+              - https://github.com/example/shop.git
+              - --out
+              - .pipelinegen/dealt/sandboxes
+              - --handoff
+              - .pipelinegen/handoff/gate.json
+              - --most
+              - "1"
+            image: golang
+            env:
+              PIPELINEGEN_PIPELINE_STEP: "1"
+              PIPELINEGEN_RUN: pr
+              PIPELINEGEN_SUITE: sandboxes
+              PIPELINEGEN_TRIGGER: .
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+            secrets:
+              PIPELINEGEN_CHANGES_TOKEN: github_changes
+              PIPELINEGEN_READ_TOKEN: github_read
+              PIPELINEGEN_REPORT_TOKEN: github_report
+              PIPELINEGEN_STORE_TOKEN: github_store
+            tools:
+              - pipelinegen
+            outputs:
+              sandboxes: .pipelinegen/dealt/sandboxes
+            trust: pinned
+            rerun: safe
+            values:
+              gate_sandboxes:
+                type: list
+                from: file
+                path: .pipelinegen/dealt/sandboxes/gate/gate.json
+          - name: deal web
+            run:
+              - /piperun/tools/pipelinegen
+              - deal
+              - --run
+              - pr
+              - --suite
+              - web
+              - --trigger
+              - .pipelinegen/change
+              - --fetch
+              - https://github.com/example/shop.git
+              - --out
+              - .pipelinegen/dealt/web
+              - --handoff
+              - .pipelinegen/handoff/gate.json
+              - --most
+              - "2"
+            image: golang
+            env:
+              PIPELINEGEN_PIPELINE_STEP: "1"
+              PIPELINEGEN_RUN: pr
+              PIPELINEGEN_SUITE: web
+              PIPELINEGEN_TRIGGER: .
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+            secrets:
+              PIPELINEGEN_CHANGES_TOKEN: github_changes
+              PIPELINEGEN_READ_TOKEN: github_read
+              PIPELINEGEN_REPORT_TOKEN: github_report
+              PIPELINEGEN_STORE_TOKEN: github_store
+            tools:
+              - pipelinegen
+            outputs:
+              web: .pipelinegen/dealt/web
+            trust: pinned
+            rerun: safe
+            values:
+              gate_web:
+                type: list
+                from: file
+                path: .pipelinegen/dealt/web/gate/gate.json
+        hooks:
+          failed:
+            - name: end of go
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - plan
+                - --batches
+                - .pipelinegen/dealt/go/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: go
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+            - name: end of sandboxes
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - plan
+                - --batches
+                - .pipelinegen/dealt/sandboxes/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: sandboxes
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+            - name: end of web
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - plan
+                - --batches
+                - .pipelinegen/dealt/web/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: web
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+          stopped:
+            - name: end of go
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - plan
+                - --batches
+                - .pipelinegen/dealt/go/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: go
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+            - name: end of sandboxes
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - plan
+                - --batches
+                - .pipelinegen/dealt/sandboxes/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: sandboxes
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+            - name: end of web
+              run:
+                - /piperun/tools/pipelinegen
+                - report
+                - suite
+                - --root
+                - plan
+                - --batches
+                - .pipelinegen/dealt/web/batches
+              image: golang
+              env:
+                PIPELINEGEN_PIPELINE_STEP: "1"
+                PIPELINEGEN_RUN: pr
+                PIPELINEGEN_SUITE: web
+                PIPELINEGEN_TRIGGER: .
+                PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+              secrets:
+                PIPELINEGEN_CHANGES_TOKEN: github_changes
+                PIPELINEGEN_READ_TOKEN: github_read
+                PIPELINEGEN_REPORT_TOKEN: github_report
+                PIPELINEGEN_STORE_TOKEN: github_store
+              tools:
+                - pipelinegen
+              trust: pinned
+              rerun: safe
+        trust: pinned

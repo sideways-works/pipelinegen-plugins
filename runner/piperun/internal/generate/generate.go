@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/sideways-works/pipelinegen/plugin"
+	"github.com/sideways-works/plugkit/semver"
 )
 
 // ErrSpec is a config this runner can't run on piperun.
@@ -26,6 +27,16 @@ const (
 	jobPlan       = "plan"
 	jobBuild      = "ci-build"
 	batchesSuffix = "-batches"
+)
+
+// A pull request's run plans in two jobs, as the Concourse runner's planning job does in two tasks: plan
+// runs the change's code (Bazel reads its build files) and holds only secrets that don't write; write,
+// a pinned job, writes that plan and deals the suites, from the change it fetches itself, as a pinned
+// job has no checkout. The plan job hands write the plan and the config, outPlan.
+const (
+	jobWrite    = "write"
+	triggerPull = "change"
+	outPlan     = "plan"
 )
 
 // The job that builds the CI program, its output and the directory the output is in, which every
@@ -65,8 +76,10 @@ const (
 	ownDir     = ".pipelinegen"
 	handoffDir = ownDir + "/handoff"
 	dealtDir   = ownDir + "/dealt"
-	treeDir    = ownDir + "/tree"
 	dealtInput = "pipelinegen"
+	planDir    = ownDir + "/plan"
+	changeDir  = ownDir + "/change"
+	writeCache = ownDir + "/cache"
 	batchDir   = ownDir + "/batch"
 )
 
@@ -102,6 +115,7 @@ const (
 	envBazelisk = "PIPELINEGEN_BAZELISK"
 	envRecord   = "PIPELINEGEN_RECORD"
 	envRunFile  = "PIPELINEGEN_RUN_FILE"
+	runFile     = "run.json"
 	envBatch    = "PIPELINEGEN_BATCH"
 	envFrom     = "PIPELINEGEN_BATCH_FROM"
 	envMatrix   = "PIPERUN_MATRIX_BATCH"
@@ -227,6 +241,18 @@ func release(repo, version, file, sum string) Tool {
 	return Tool{URL: "https://github.com/" + repo + "/releases/download/" + version + "/" + file, SHA256: sum}
 }
 
+// minPipelinegen is the first pipelinegen with the commands the pipeline's steps call.
+const minPipelinegenTag = "v0.13.0-rc.5"
+
+var minPipelinegen = func() semver.Version {
+	v, err := semver.Parse(minPipelinegenTag)
+	if err != nil {
+		panic(err)
+	}
+
+	return v
+}()
+
 // pipelinegen is the spec's pin of pipelinegen, mounted into every step of its own.
 func (g *gen) pipelinegen() (Tool, error) {
 	for _, t := range g.s.Tools {
@@ -236,6 +262,10 @@ func (g *gen) pipelinegen() (Tool, error) {
 
 		if t.Version == "" || !sha256.MatchString(t.SHA256) {
 			return Tool{}, fmt.Errorf("%w: piperun fetches pipelinegen by the sha256 of its pipelinegen-linux-amd64: pin its release by sha256, not by sums, commit or zip", ErrSpec)
+		}
+
+		if v, err := semver.Parse(t.Version); err != nil || v.Compare(minPipelinegen) < 0 {
+			return Tool{}, fmt.Errorf("%w: the pipeline's steps call pipelinegen deal and tested, which pipelinegen %s brings: pin it or a later release, not %s", ErrSpec, minPipelinegenTag, t.Version)
 		}
 
 		return release(cmp.Or(t.Repository, pipelinegenRepo), t.Version, toolPipelinegen+"-linux-amd64", t.SHA256), nil
@@ -373,9 +403,21 @@ func (g *gen) planMinutes() int { return cmp.Or(g.s.Limits.Plan, defaultPlanMinu
 func (g *gen) stepMinutes() int { return cmp.Or(g.s.Limits.Steps, defaultStepMinutes) }
 
 // handsOff is whether the run's plan hands each commit on only when its build wrote the commit's plan:
-// a branch's or a continuous run, so a commit planned before starts no suite again.
+// a branch's, a continuous or a pull request's run, so a commit planned before starts no suite again.
 func handsOff(r plugin.SpecRun) bool {
-	return r.Trigger.Kind == "branch" || r.Trigger.Kind == plugin.TriggerContinuous
+	return r.Trigger.Kind == "branch" || r.Trigger.Kind == plugin.TriggerContinuous || proposed(r)
+}
+
+// proposed is whether the run builds proposed changes, whose code is never trusted.
+func proposed(r plugin.SpecRun) bool { return r.Trigger.Kind == plugin.TriggerPullRequests }
+
+// dealer is the job that deals the run's suites: the plan job, or a proposed change's write job.
+func dealer(r plugin.SpecRun) string {
+	if proposed(r) {
+		return jobWrite
+	}
+
+	return jobPlan
 }
 
 func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
@@ -392,13 +434,13 @@ func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
 		return Pipeline{}, fmt.Errorf("planner: %w", err)
 	}
 
-	build, err := g.build(trigName)
+	build, err := g.build(r, trigName)
 	if err != nil {
 		return Pipeline{}, err
 	}
 
 	p := Pipeline{Triggers: map[string]Trigger{trigName: trig}, Jobs: map[string]Job{jobBuild: build}}
-	taken := map[string]string{trigName: "trigger", jobBuild: "job", jobPlan: "job"}
+	taken := map[string]string{trigName: "trigger", jobBuild: "job", jobPlan: "job", dealer(r): "job"}
 	values := map[string]string{"handoff": "the hand-off"}
 
 	var (
@@ -436,6 +478,13 @@ func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
 
 	if err := errors.Join(errs...); err != nil {
 		return Pipeline{}, err
+	}
+
+	if proposed(r) {
+		p.Jobs[jobPlan] = g.proposedPlan(r, trigName, suites)
+		p.Jobs[jobWrite] = g.write(r, trigName, deals, suites)
+
+		return p, g.readOnly(r)
 	}
 
 	p.Jobs[jobPlan] = g.plan(r, trigName, deals, suites)
@@ -509,36 +558,132 @@ func (g *gen) plan(r plugin.SpecRun, trigger string, deals []Step, suites []stri
 	st.Caches = map[string]string{planCache: planPath}
 	st.Trust = trustPinned
 
-	if pl := g.s.Plans; pl != nil {
-		st.Secrets[plugin.EnvPlansAccessKeyID] = pl.AccessKeyID
-		st.Secrets[plugin.EnvPlansSecretAccessKey] = pl.SecretAccessKey
-		g.secret(pl.AccessKeyID, true)
-		g.secret(pl.SecretAccessKey, true)
-	}
+	g.withPlans(st)
 
 	if handsOff(r) {
 		st.Run = append(st.Run, "--gate", handoffDir)
 		st.Values = map[string]Value{"handoff": {Type: "list", From: "file", Path: handoffDir + "/gate.json"}}
 	}
 
-	ends := make([]Step, 0, len(suites))
-	for _, suite := range suites {
-		ends = append(ends, g.reportSuite(r.Name, suite, dealtDir+"/"+suite+"/batches"))
-	}
-
 	return Job{
 		On: []string{trigger}, Needs: g.set.Planner.Needs,
 		Timeout: duration(g.planMinutes() + g.stepMinutes()),
 		Steps:   append([]Step{{Uses: "git"}, st}, deals...),
-		Hooks:   &Hooks{Failed: ends, Stopped: ends},
+		Hooks:   g.endsOnFailure(r, ".", suites),
 	}
 }
 
-// reportSuite is pipelinegen's report suite: the suite's end and status from the batches dir dealt it.
-func (g *gen) reportSuite(run, suite, batches string) Step {
+// endsOnFailure are a planning job's hooks: a job that failed or was stopped ends each suite of the run,
+// reading the config from root.
+func (g *gen) endsOnFailure(r plugin.SpecRun, root string, suites []string) *Hooks {
+	ends := make([]Step, 0, len(suites))
+	for _, suite := range suites {
+		ends = append(ends, g.reportSuite(r.Name, suite, root, dealtDir+"/"+suite+"/batches"))
+	}
+
+	return &Hooks{Failed: ends, Stopped: ends}
+}
+
+// proposedPlan is a pull request's plan job: the change planned where its code runs, with only the
+// secrets that read, into the plan it hands the write job with the config beside it. It writes no
+// record and no status; a plan job that failed or was stopped still ends the suites, in pinned hooks.
+func (g *gen) proposedPlan(r plugin.SpecRun, trigger string, suites []string) Job {
+	g.cachePlan()
+
+	pg := tools + toolPipelinegen
+	env := map[string]string{envStep: "1", envRun: r.Name, envTrigger: ".", envBazelisk: tools + toolBazelisk}
+
+	if g.s.Trusted != "" {
+		env[envTrusted] = g.s.Trusted
+	}
+
+	st := Step{
+		Name: "plan", Image: g.set.Planner.Image, Tools: []string{toolPipelinegen, toolBazelisk}, Env: env,
+		Secrets: g.readSecrets(), Caches: map[string]string{planCache: planPath}, Rerun: rerunSafe,
+		Outputs: map[string]string{outPlan: planDir},
+		Shell: lines(
+			pg+" plan --run "+r.Name+" --trigger . --root . --cache "+planPath+" --out "+planDir,
+			"cp pipelinegen.yaml "+planDir+"/",
+		),
+	}
+
+	return Job{
+		On: []string{trigger}, Needs: g.set.Planner.Needs,
+		Timeout: duration(g.planMinutes()),
+		Steps:   []Step{{Uses: "git"}, st},
+		Hooks:   g.endsOnFailure(r, ".", suites),
+	}
+}
+
+// write is a pull request's write job, pinned: the plan job's plan written, as the Concourse runner's
+// write task does, and each suite dealt, from the change it fetches from the run's remote. The change's
+// identity is piperun's (PIPERUN_COMMIT, PIPERUN_CHANGE_*), never the plan job's, which ran its code.
+func (g *gen) write(r plugin.SpecRun, trigger string, deals []Step, suites []string) Job {
+	st := g.own(r.Name, "")
+	st.Name = "write the plan"
+	st.Run = []string{
+		tools + toolPipelinegen, "plan", "--run", r.Name, "--trigger", changeDir, "--fetch", g.set.Resource.Remote,
+		"--from", outPlan, "--gate", handoffDir, "--cache", writeCache,
+	}
+	st.Trust = trustPinned
+	st.Values = map[string]Value{"handoff": {Type: "list", From: "file", Path: handoffDir + "/gate.json"}}
+	g.withPlans(st)
+
+	return Job{
+		On: []string{trigger}, After: []After{{Job: jobPlan}}, Needs: g.set.Planner.Needs,
+		Inputs:  map[string]Input{outPlan: {Artifact: jobPlan + "/" + outPlan}},
+		Timeout: duration(g.planMinutes()),
+		Steps:   append([]Step{st}, deals...),
+		Hooks:   g.endsOnFailure(r, outPlan, suites),
+		Trust:   trustPinned,
+	}
+}
+
+// withPlans gives a step that writes the run's plan the plans' bucket key, when the config names one.
+func (g *gen) withPlans(st Step) {
+	if pl := g.s.Plans; pl != nil {
+		st.Secrets[plugin.EnvPlansAccessKeyID] = pl.AccessKeyID
+		st.Secrets[plugin.EnvPlansSecretAccessKey] = pl.SecretAccessKey
+		g.secret(pl.AccessKeyID, true)
+		g.secret(pl.SecretAccessKey, true)
+	}
+}
+
+// readSecrets are a step's that runs a proposed change's code: the read purpose's token and ssh key,
+// and a store plugin's reading key.
+func (g *gen) readSecrets() map[string]string {
+	out := g.tokens(plugin.PurposeRead)
+
+	if st := g.s.Store; st != nil && st.Read != nil {
+		out[plugin.EnvStoreAccessKeyID] = st.Read.AccessKeyID
+		out[plugin.EnvStoreSecretAccessKey] = st.Read.SecretAccessKey
+		g.secret(st.Read.AccessKeyID, false)
+		g.secret(st.Read.SecretAccessKey, false)
+	}
+
+	return out
+}
+
+// readOnly refuses a pull request's run whose plan job would hold a secret that writes: piperun gives
+// such a secret to no step that runs a change's code, so the plan would fail on every change.
+func (g *gen) readOnly(r plugin.SpecRun) error {
+	var errs []error
+
+	for _, env := range sortedKeys(g.readSecrets()) {
+		if v := g.readSecrets()[env]; g.secrets[v].Writes {
+			errs = append(errs, fmt.Errorf("%w: run %s: its plan runs the change's code and reads with %s, which is %s, a secret that writes: give github.tokens.read a token that only reads", ErrSpec, r.Name, env, v))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+// reportSuite is pipelinegen's report suite: the suite's end and status from the batches dir dealt it,
+// with the config read from root.
+func (g *gen) reportSuite(run, suite, root, batches string) Step {
 	st := g.own(run, suite)
 	st.Name = "end of " + suite
-	st.Run = []string{tools + toolPipelinegen, "report", "suite", "--root", ".", "--batches", batches}
+	st.Run = []string{tools + toolPipelinegen, "report", "suite", "--root", root, "--batches", batches}
 	st.Trust = trustPinned
 
 	return st
@@ -552,7 +697,7 @@ func (g *gen) cachePlan() {
 
 // build is the ci-build job: the CI program built once a build with the pinned Bazelisk, in Bazel's
 // own cache, and handed on as an artifact, which reaches a batch on any worker in any image.
-func (g *gen) build(trigger string) (Job, error) {
+func (g *gen) build(r plugin.SpecRun, trigger string) (Job, error) {
 	pr := g.set.Program
 	if err := g.image(pr.Image); err != nil {
 		return Job{}, fmt.Errorf("program: %w", err)
@@ -560,14 +705,23 @@ func (g *gen) build(trigger string) (Job, error) {
 
 	g.cache(cacheBazel)
 
-	shell := lines(
+	sh := make([]string, 0, 7)
+	buildTools := []string{toolBazelisk}
+
+	// a pull request's program is built from the commit its run tests, the head merged into its base
+	if proposed(r) {
+		sh = append(sh, tools+toolPipelinegen+" tested --run "+r.Name+" --trigger .")
+		buildTools = []string{toolPipelinegen, toolBazelisk}
+	}
+
+	shell := lines(append(sh,
 		"export BAZELISK_HOME="+cacheDir+"/bazelisk",
 		`bazel() { `+tools+toolBazelisk+` --output_user_root=`+cacheDir+`/bazel "$@"; }`,
 		"trap 'bazel shutdown' EXIT",
 		"bazel build "+pr.Target,
 		"mkdir -p "+dirProgram,
 		`cp -L "$(bazel info execution_root)/$(bazel cquery --output=files `+pr.Target+`)" `+dirProgram+"/"+outProgram,
-	)
+	)...)
 
 	return Job{
 		On: []string{trigger}, Needs: pr.Needs, Timeout: duration(cmp.Or(pr.Minutes, g.planMinutes())),
@@ -576,7 +730,7 @@ func (g *gen) build(trigger string) (Job, error) {
 			{
 				Name: "build " + pr.Target, Image: pr.Image,
 				Caches:  map[string]string{cacheBazel: cacheDir},
-				Tools:   []string{toolBazelisk},
+				Tools:   buildTools,
 				Outputs: map[string]string{outProgram: dirProgram},
 				Shell:   shell,
 			},
@@ -607,9 +761,40 @@ func (g *gen) trigger(r plugin.SpecRun) (string, Trigger, error) {
 		}
 
 		return "manual", trig, nil
+	case plugin.TriggerPullRequests:
+		if t.Forge != "" {
+			return "", Trigger{}, fmt.Errorf("%w: run %s: changes from the forge %s can't run on piperun yet", ErrSpec, r.Name, t.Forge)
+		}
+
+		return triggerPull, Trigger{Uses: "change", With: change(t)}, nil
 	}
 
 	return "", Trigger{}, fmt.Errorf("%w: run %s: a %s trigger can't run on piperun yet", ErrSpec, r.Name, t.Kind)
+}
+
+// change is a pull request run's change trigger: its filters, no fork's change, whose build gets no
+// secret to plan it with, and every open change built again when its base moves, as the Concourse
+// runner's sweep hands a stalled head on.
+func change(t plugin.SpecTrigger) map[string]any {
+	with := map[string]any{"base": t.Base, "forks": false, "rebuild_on_base": true}
+
+	if t.Draft != nil {
+		with["draft"] = *t.Draft
+	}
+
+	if len(t.Labels) > 0 {
+		with["labels"] = t.Labels
+	}
+
+	if len(t.LabelsWithout) > 0 {
+		with["labels_without"] = t.LabelsWithout
+	}
+
+	if t.Head != "" {
+		with["head"] = t.Head
+	}
+
+	return with
 }
 
 // cron is a timer run's trigger: its start each day it names, late by up to its window; piperun
@@ -696,46 +881,36 @@ func (g *gen) suite(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuit
 	return g.deal(r, su.Name, len(batches.Matrix[matrixKey])), batches, g.end(r, su.Name, trigger), nil
 }
 
-// deal is the plan job's step that deals the suite, as the Concourse runner's start task does: tree
-// writes the suite's gate, open when the plan selected some of its slices, and batches deals them,
-// once for every batch. A build that handed nothing on, and a suite whose gate is shut, deal nothing.
-// pipelinegen deals as many batches as the suite's batches or batch_minutes say, which the spec doesn't
-// carry: more than the matrix runs fail the step, as their slices would never run.
+// deal is the step that deals the suite, as the Concourse runner's start task does, in one pinned run of
+// pipelinegen deal: a build that handed nothing on deals nothing; otherwise the suite's gate is written,
+// open when the plan selected some of its slices, and when it opens, the start recorded, the tested
+// commit checked and the batches dealt, once for every batch. pipelinegen deals as many batches as the
+// suite's batches or batch_minutes say, which the spec doesn't carry: more than the matrix runs fail
+// the step, as their slices would never run. A pull request's write job has no checkout: deal fetches
+// the change into a directory of its own, as the plan's write did.
 func (g *gen) deal(r plugin.SpecRun, suite string, n int) Step {
 	dir := dealtDir + "/" + suite
-	pg := tools + toolPipelinegen
-	shut := `echo '[]' > ` + dir + `/batches/batches.json`
-
-	sh := []string{"mkdir -p " + dir + "/gate " + dir + "/batches"}
-
-	if handsOff(r) {
-		sh = append(sh,
-			`if ! grep -q '"1"' `+handoffDir+`/gate.json; then`,
-			`  echo '[]' > `+dir+`/gate/gate.json`,
-			"  "+shut,
-			"  echo 'this build handed the commit on to no suite: "+suite+" runs nothing'",
-			"  exit 0",
-			"fi")
-	}
-
-	sh = append(sh,
-		pg+" tree --run "+r.Name+" --suite "+suite+" --trigger . --out "+treeDir+"/"+suite+" --gate "+dir+"/gate",
-		`if ! grep -q '"1"' `+dir+`/gate/gate.json; then`,
-		"  "+shut,
-		"  exit 0",
-		"fi",
-		pg+" batches --run "+r.Name+" --suite "+suite+" --trigger . --out "+dir+"/batches --root .",
-		"if [ -e "+dir+"/batches/"+strconv.Itoa(max(n, 1))+" ]; then",
-		"  echo 'pipelinegen dealt "+suite+" more batches than the "+strconv.Itoa(max(n, 1))+" its parallel runs: give the suite no batches or batch_minutes above its parallel' >&2",
-		"  exit 1",
-		"fi",
-	)
 
 	st := g.own(r.Name, suite)
 	st.Name = "deal " + suite
+	st.Run = []string{tools + toolPipelinegen, "deal", "--run", r.Name, "--suite", suite}
+
+	if proposed(r) {
+		st.Run = append(st.Run, "--trigger", changeDir, "--fetch", g.set.Resource.Remote)
+	} else {
+		st.Run = append(st.Run, "--trigger", ".")
+	}
+
+	st.Run = append(st.Run, "--out", dir)
+
+	if handsOff(r) {
+		st.Run = append(st.Run, "--handoff", handoffDir+"/gate.json")
+	}
+
+	st.Run = append(st.Run, "--most", strconv.Itoa(max(n, 1)))
+	st.Trust = trustPinned
 	st.Outputs = map[string]string{suite: dir}
 	st.Values = map[string]Value{gateValue(suite): {Type: "list", From: "file", Path: dir + "/gate/gate.json"}}
-	st.Shell = lines(sh...)
 
 	return st
 }
@@ -756,12 +931,12 @@ func (g *gen) batches(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSu
 	}
 
 	job := Job{
-		On: []string{trigger}, After: []After{{Job: jobPlan}, {Job: jobBuild}},
-		If:    "values." + jobPlan + "." + gateValue(su.Name) + ".length > 0",
+		On: []string{trigger}, After: []After{{Job: dealer(r)}, {Job: jobBuild}},
+		If:    "values." + dealer(r) + "." + gateValue(su.Name) + ".length > 0",
 		Needs: g.set.needs(su.Name),
 		Inputs: map[string]Input{
 			dirProgram: {Artifact: jobBuild + "/" + outProgram},
-			dealtInput: {Artifact: jobPlan + "/" + su.Name},
+			dealtInput: {Artifact: dealer(r) + "/" + su.Name},
 		},
 		Timeout: duration(rs.Minutes + g.stepMinutes()),
 		Steps:   []Step{{Uses: "git"}, run},
@@ -824,7 +999,13 @@ func (g *gen) batchStep(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.Spec
 
 	g.cache(cache)
 
-	sh := slices.Concat(batchIndex, []string{
+	// a pull request's batch runs on the commit its run tests, the one deal dealt it for
+	var tested []string
+	if proposed(r) {
+		tested = []string{tools + toolPipelinegen + " tested --run " + r.Name + " --trigger . --expect " + dealtInput + "/tested"}
+	}
+
+	sh := slices.Concat(batchIndex, tested, []string{
 		"mkdir -p " + taskDir + "/tools " + batchDir + "/result " + batchDir + "/coverage",
 		"cp " + tools + toolPipelinegen + " " + taskDir + "/tools/" + toolPipelinegen,
 		"cp -R " + dealtInput + "/batches " + taskDir + "/batches",
@@ -875,22 +1056,33 @@ func (g *gen) batchEnd(run, suite string, matrix bool) Step {
 // runner's end task, once the batches ended however they did, so their failures are reported. It
 // fails when the suite didn't pass, so a job after the suite waits for its pass. A run that hands
 // commits on ends a suite only when the plan handed this one on.
+//
+// A pull request's end is a pinned job, the only kind that holds a secret that writes in a change's
+// build: with no checkout, it reads the config deal copied and the run from deal's run file, which the
+// pinned write job wrote, never the change's code.
 func (g *gen) end(r plugin.SpecRun, suite, trigger string) Job {
-	st := g.reportSuite(r.Name, suite, dealtInput+"/batches")
-
 	job := Job{
-		On: []string{trigger}, After: []After{{Job: jobPlan}, {Job: suite + batchesSuffix, When: whenEnded}},
+		On: []string{trigger}, After: []After{{Job: dealer(r)}, {Job: suite + batchesSuffix, When: whenEnded}},
 		Needs:   g.set.Planner.Needs,
-		Inputs:  map[string]Input{dealtInput: {Artifact: jobPlan + "/" + suite}},
+		Inputs:  map[string]Input{dealtInput: {Artifact: dealer(r) + "/" + suite}},
 		Timeout: duration(g.stepMinutes()),
-		Steps:   []Step{{Uses: "git"}, st},
 		// exit 4: the store refused a write that may go through on a later attempt
 		Retry: &Retry{On: []string{"crash", "exit:4"}, Attempts: 5},
 	}
 
 	if handsOff(r) {
-		job.If = "values." + jobPlan + ".handoff.length > 0"
+		job.If = "values." + dealer(r) + ".handoff.length > 0"
 	}
+
+	if proposed(r) {
+		st := g.reportSuite(r.Name, suite, dealtInput, dealtInput+"/batches")
+		st.Env[envRunFile] = dealtInput + "/gate/" + runFile
+		job.Steps, job.Trust = []Step{st}, trustPinned
+
+		return job
+	}
+
+	job.Steps = []Step{{Uses: "git"}, g.reportSuite(r.Name, suite, ".", dealtInput+"/batches")}
 
 	return job
 }

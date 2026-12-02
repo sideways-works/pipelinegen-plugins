@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -263,7 +264,12 @@ func TestBatchesRunTheProgramBuiltOnce(t *testing.T) {
 				continue
 			}
 
-			if !slices.Equal(job.After, []After{{Job: jobPlan}, {Job: jobBuild}}) || job.Inputs[dirProgram].Artifact != jobBuild+"/"+outProgram {
+			deals := jobPlan
+			if _, ok := p.Jobs[jobWrite]; ok {
+				deals = jobWrite
+			}
+
+			if !slices.Equal(job.After, []After{{Job: deals}, {Job: jobBuild}}) || job.Inputs[dirProgram].Artifact != jobBuild+"/"+outProgram {
 				t.Errorf("%s/%s: after %v, inputs %v", pname, jname, job.After, job.Inputs)
 			}
 
@@ -342,8 +348,16 @@ func TestTheSuitesFollowThePlansGates(t *testing.T) {
 	for _, st := range main.Jobs[jobPlan].Steps[2:] {
 		deals++
 
-		if !strings.Contains(st.Shell, "handoff/gate.json") || !strings.Contains(st.Shell, " batches --run main ") || !strings.Contains(st.Shell, "more batches than the") {
-			t.Errorf("deal: %s", st.Shell)
+		args := strings.Join(st.Run, " ")
+		if st.Shell != "" || st.Trust != trustPinned || !strings.Contains(args, " deal --run main ") ||
+			!strings.Contains(args, "--handoff "+handoffDir+"/gate.json") || !strings.Contains(args, "--most ") {
+			t.Errorf("deal: %+v", st)
+		}
+	}
+
+	for _, st := range nightly.Jobs[jobPlan].Steps[2:] {
+		if slices.Contains(st.Run, "--handoff") {
+			t.Errorf("a timer's deal follows a hand-off: %v", st.Run)
 		}
 	}
 
@@ -414,8 +428,9 @@ func TestOnlyPipelinegensStepsHoldAWritingSecret(t *testing.T) {
 		t.Errorf("web's batch holds %v", batch.Secrets)
 	}
 
-	// one token for every purpose is GITHUB_TOKEN, which writes
+	// one token for every purpose is GITHUB_TOKEN, which writes, and which no pull request's plan may hold
 	s.GitHub.Tokens = nil
+	s.Runs = s.Runs[:2]
 	f, _ = generated(t, s, set)
 
 	if got := f.Pipelines["main"].Jobs["go"].Steps[1].Secrets[envOneToken]; got != "github_store" || !f.Secrets[got].Writes {
@@ -506,8 +521,16 @@ func TestAJobAfterASuiteWaitsForItsEnd(t *testing.T) {
 func TestWhatPiperunCantRunIsRefusedByName(t *testing.T) {
 	for name, change := range map[string]func(*plugin.Spec, *Settings){
 		"a task file suite": func(s *plugin.Spec, _ *Settings) { s.Suites[0].Steps = nil; s.Suites[0].RunSlice = "ci/go.yml" },
-		"a pull request run": func(s *plugin.Spec, _ *Settings) {
+		"a forge's changes": func(s *plugin.Spec, _ *Settings) {
+			s.Runs[0].Trigger = plugin.SpecTrigger{Kind: plugin.TriggerPullRequests, Base: "main", Forge: "forgejo"}
+		},
+		"a pull request's plan reading with a writing token": func(s *plugin.Spec, _ *Settings) {
 			s.Runs[0].Trigger = plugin.SpecTrigger{Kind: plugin.TriggerPullRequests, Base: "main"}
+			s.GitHub.Tokens[plugin.PurposeRead] = s.GitHub.Tokens[plugin.PurposeStore]
+		},
+		"a suite named as a pull request's write": func(s *plugin.Spec, _ *Settings) {
+			s.Runs[0].Trigger = plugin.SpecTrigger{Kind: plugin.TriggerPullRequests, Base: "main"}
+			s.Suites[0].Name, s.Runs[0].Suites[0].Suite, s.Runs[1].Suites[0].Suite = jobWrite, jobWrite, jobWrite
 		},
 		"an unknown image": func(s *plugin.Spec, _ *Settings) { s.Suites[0].Image = "rust" },
 		"a whole-suite check": func(s *plugin.Spec, _ *Settings) {
@@ -529,8 +552,9 @@ func TestWhatPiperunCantRunIsRefusedByName(t *testing.T) {
 		"pipelinegen by commit": func(s *plugin.Spec, _ *Settings) {
 			s.Tools[0].Version, s.Tools[0].SHA256, s.Tools[0].Commit = "", "", strings.Repeat("a", 40)
 		},
-		"no pipelinegen":        func(s *plugin.Spec, _ *Settings) { s.Tools = s.Tools[1:] },
-		"a device for no suite": func(_ *plugin.Spec, set *Settings) { set.Devices = map[string][]string{"rust": {"/dev/kvm"}} },
+		"no pipelinegen":             func(s *plugin.Spec, _ *Settings) { s.Tools = s.Tools[1:] },
+		"a pipelinegen without deal": func(s *plugin.Spec, _ *Settings) { s.Tools[0].Version = "v0.13.0-rc.4" },
+		"a device for no suite":      func(_ *plugin.Spec, set *Settings) { set.Devices = map[string][]string{"rust": {"/dev/kvm"}} },
 		"a suite named as the trigger": func(s *plugin.Spec, _ *Settings) {
 			s.Suites[0].Name, s.Runs[0].Suites[0].Suite, s.Runs[1].Suites[0].Suite = "push", "push", "push"
 		},
@@ -575,7 +599,7 @@ func TestTheConfigsPinOfBazeliskWins(t *testing.T) {
 		t.Fatalf("tool %+v", got)
 	}
 
-	want = Tool{URL: "https://github.com/sideways-works/pipelinegen/releases/download/v0.12.0/pipelinegen-linux-amd64", SHA256: s.Tools[0].SHA256}
+	want = Tool{URL: "https://github.com/sideways-works/pipelinegen/releases/download/v0.13.0-rc.5/pipelinegen-linux-amd64", SHA256: s.Tools[0].SHA256}
 	if got := f.Tools[toolPipelinegen]; got != want {
 		t.Fatalf("pipelinegen %+v", got)
 	}
@@ -701,11 +725,11 @@ func TestARunWritesThePipelineTheConfigNames(t *testing.T) {
 		s.Runs[i].Name = "piperun-" + s.Runs[i].Name
 	}
 
-	set.Pipelines = map[string]string{"piperun-main": "main", "piperun-nightly": "nightly"}
+	set.Pipelines = map[string]string{"piperun-main": "main", "piperun-nightly": "nightly", "piperun-pr": "pr"}
 
 	f, text := generated(t, s, set)
-	if got := slices.Sorted(maps.Keys(f.Pipelines)); !slices.Equal(got, []string{"main", "nightly"}) {
-		t.Fatalf("pipelines %v, want main and nightly", got)
+	if got := slices.Sorted(maps.Keys(f.Pipelines)); !slices.Equal(got, []string{"main", "nightly", "pr"}) {
+		t.Fatalf("pipelines %v, want main, nightly and pr", got)
 	}
 
 	if !strings.Contains(string(text), "      deploy:\n") || !strings.Contains(string(text), "PIPELINEGEN_RUN: piperun-main\n") {
@@ -715,5 +739,100 @@ func TestARunWritesThePipelineTheConfigNames(t *testing.T) {
 	if _, err := ReadSettings(map[string]any{"resource": map[string]any{"remote": "https://example.com/r.git"}, "program": map[string]any{"target": "//ci", "image": "golang"},
 		"images": map[string]any{"golang": map[string]any{"ref": "golang:1", "digest": "sha256:" + strings.Repeat("a", 64)}}, "pipelines": map[string]any{"main": "Main!"}}); !errors.Is(err, ErrSettings) {
 		t.Errorf("a pipeline name piperun refuses: %v", err)
+	}
+}
+
+// pinned checks piperun's rules for a pinned job: every step and hook a pinned tool's run in a declared
+// image, no checkout, shell or cache, and only artifacts as inputs.
+func pinned(t *testing.T, f File, name string, j Job) {
+	t.Helper()
+
+	if j.Trust != trustPinned {
+		t.Errorf("%s isn't pinned", name)
+	}
+
+	for in, i := range j.Inputs {
+		if i.Artifact == "" {
+			t.Errorf("%s: input %s isn't an artifact", name, in)
+		}
+	}
+
+	for _, st := range append(slices.Clone(j.Steps), hooksOf(j)...) {
+		_, declared := f.Images[st.Image]
+
+		if st.Uses != "" || st.Shell != "" || len(st.Caches) > 0 || len(st.Run) == 0 || !strings.HasPrefix(st.Run[0], tools) ||
+			!slices.Contains(st.Tools, strings.TrimPrefix(st.Run[0], tools)) || !declared {
+			t.Errorf("%s: step %q is no pinned tool's run", name, st.Name)
+		}
+	}
+}
+
+// A pull request's run plans where the change's code runs with only what reads, then writes the plan,
+// deals, and ends each suite in pinned jobs that take the change from piperun and the remote, never
+// from the change's checkout; its suites' own jobs test the head merged into the base.
+func TestAPullRequestsRunWritesOnlyInPinnedJobs(t *testing.T) {
+	s, set := fixture(t)
+	f, _ := generated(t, s, set)
+	p := f.Pipelines["pr"]
+
+	trig := p.Triggers[triggerPull]
+	if trig.Uses != "change" || trig.With["base"] != "main" || trig.With["forks"] != false || trig.With["rebuild_on_base"] != true ||
+		trig.With["draft"] != false || fmt.Sprint(trig.With["labels_without"]) != "[wip]" {
+		t.Errorf("the change trigger: %+v", trig)
+	}
+
+	plan := p.Jobs[jobPlan]
+	if plan.Trust != "" || plan.Steps[0].Uses != "git" || plan.Steps[1].Outputs[outPlan] != planDir ||
+		!strings.Contains(plan.Steps[1].Shell, " plan --run pr --trigger . --root . --cache "+planPath+" --out "+planDir) {
+		t.Errorf("the plan: %+v", plan)
+	}
+
+	for env, v := range plan.Steps[1].Secrets {
+		if f.Secrets[v].Writes {
+			t.Errorf("the plan, which runs the change's code, holds %s=%s, which writes", env, v)
+		}
+	}
+
+	write := p.Jobs[jobWrite]
+	pinned(t, f, jobWrite, write)
+
+	if !slices.Equal(write.After, []After{{Job: jobPlan}}) || write.Inputs[outPlan].Artifact != jobPlan+"/"+outPlan {
+		t.Errorf("the write: after %v, inputs %v", write.After, write.Inputs)
+	}
+
+	for _, st := range write.Steps {
+		args := strings.Join(st.Run, " ")
+		if !strings.Contains(args, " --trigger "+changeDir+" --fetch "+set.Resource.Remote+" ") {
+			t.Errorf("%s doesn't fetch the change: %s", st.Name, args)
+		}
+	}
+
+	if args := strings.Join(write.Steps[0].Run, " "); !strings.Contains(args, " plan --run pr ") || !strings.Contains(args, " --from "+outPlan+" --gate "+handoffDir) {
+		t.Errorf("the write's plan: %s", args)
+	}
+
+	if !strings.Contains(p.Jobs[jobBuild].Steps[1].Shell, tools+toolPipelinegen+" tested --run pr --trigger .\n") {
+		t.Errorf("the program isn't built from the tested commit:\n%s", p.Jobs[jobBuild].Steps[1].Shell)
+	}
+
+	for _, suite := range []string{"go", "sandboxes", "web"} {
+		b := p.Jobs[suite+batchesSuffix]
+		if b.If != "values.write."+gateValue(suite)+".length > 0" || b.Inputs[dealtInput].Artifact != jobWrite+"/"+suite ||
+			!strings.Contains(b.Steps[1].Shell, " tested --run pr --trigger . --expect "+dealtInput+"/tested\n") {
+			t.Errorf("%s's batches: %+v", suite, b)
+		}
+
+		end := p.Jobs[suite]
+		pinned(t, f, suite, end)
+
+		if end.If != "values.write.handoff.length > 0" || end.Inputs[dealtInput].Artifact != jobWrite+"/"+suite ||
+			end.Steps[0].Env[envRunFile] != dealtInput+"/gate/run.json" || !slices.Contains(end.Steps[0].Run, dealtInput) {
+			t.Errorf("%s's end: %+v", suite, end)
+		}
+	}
+
+	// a branch's run keeps its checkout for the end, which attaches a recording run's lists
+	if f.Pipelines["main"].Jobs["go"].Trust != "" || f.Pipelines["main"].Jobs["go"].Steps[0].Uses != "git" {
+		t.Error("a branch's suite end lost its checkout")
 	}
 }
