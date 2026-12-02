@@ -1,0 +1,10 @@
+{
+  "label": "//driver/go:test",
+  "state": "passed",
+  "updated": "2026-12-02T02:09:08.571589552Z",
+  "seconds": 96.875826051,
+  "cpu_seconds": 210.39605600000002,
+  "cpu_wall": 96.920670874,
+  "cpu_stall": 16.630546000000002,
+  "peak_mb": 1199
+}
