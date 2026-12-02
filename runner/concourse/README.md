@@ -201,6 +201,17 @@ repository's own parts from its include file.
 - The planning job of a pull request run hands each head it planned to
   the suite jobs through a resource of its own, `planned-<run>`, and only
   when its write step opened the gate. See [Pull requests](#pull-requests).
+- A train run has no planning job: its job `sweep-<run>`, every
+  `train.every` (5m), moves the train a step with `pipelinegen train`. That
+  step alone holds the token that pushes (`github.tokens.land`, as
+  `PIPELINEGEN_LAND_TOKEN` where the tokens are split, else
+  `GITHUB_TOKEN`), and runs none of the pull requests' code. A candidate it
+  lists is planned and handed on as a forge's change is: the plan task
+  holds the read token alone, the write task runs none of the code, and
+  `planned-<run>`, Concourse's bundled `mock`, takes the `run.json`. A
+  candidate it lists to hand on again goes to the suites as listed, since
+  `pipelinegen train` judged it. The suites are the branch run's, and their
+  tasks hold no token that writes.
 - Each job holds as few tasks as the token allows, since each task waits
   for a worker on its own. A branch run's planning job is one task, and so
   is the `pipeline` job. A suite job with one batch is four: `start`, the batch,

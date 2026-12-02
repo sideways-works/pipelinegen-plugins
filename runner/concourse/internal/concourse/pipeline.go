@@ -275,13 +275,13 @@ func (g *gen) resources() []any {
 		name, t := r.Name, r.Trigger
 
 		switch t.Kind {
-		case "pull_requests":
+		case "pull_requests", plugin.TriggerTrain:
 			every := sweepEvery
 			if t.SweepEvery != "" {
 				every = t.SweepEvery
 			}
 
-			if t.Forge != "" {
+			if t.Forge != "" || t.Kind == plugin.TriggerTrain {
 				out = append(out, g.plannedMock(name))
 			} else {
 				out = append(out, g.pullRequests(name, t), g.planned(name, t))
@@ -361,7 +361,19 @@ func (g *gen) planned(run string, pr plugin.SpecTrigger) M {
 
 // byForge runs have no pull request resource or planning job: the
 // sweep plans each change and hands it on.
-func (g *gen) byForge(run string) bool { return g.runs[run].Trigger.Forge != "" }
+func (g *gen) byForge(run string) bool {
+	return g.runs[run].Trigger.Forge != "" || g.train(run)
+}
+
+// train tells a train run: its sweep job builds, lands and tries again its candidates (pipelinegen
+// train), and hands each on as a forge's sweep hands on a change.
+func (g *gen) train(run string) bool { return g.runs[run].Trigger.Kind == plugin.TriggerTrain }
+
+// proposed tells a run of code not yet on a branch: a pull request's, a forge's change, a train's
+// candidate. Its plan runs in two tasks, and its sweep job hands its changes on.
+func proposed(r plugin.SpecRun) bool {
+	return r.Trigger.Kind == "pull_requests" || r.Trigger.Kind == plugin.TriggerTrain
+}
 
 const mockType = "mock"
 
@@ -457,7 +469,7 @@ func (g *gen) jobs() ([]any, error) {
 			jobs = append(jobs, g.planJob(r.Name))
 		}
 
-		if r.Trigger.Kind == "pull_requests" {
+		if proposed(r) {
 			jobs = append(jobs, g.sweepJob(r.Name))
 		}
 
@@ -964,6 +976,18 @@ func (g *gen) withPlans(env M) M {
 // trusted is for a step that writes and runs none of the change's code.
 func (g *gen) trusted(run string) M { return g.env(run, "", nil) }
 
+// landing is a train's list step's environment: the trusted one, and the token that pushes, under the
+// name pipelinegen reads it by.
+func (g *gen) landing(run string) M {
+	env := g.trusted(run)
+
+	if tr := g.runs[run].Trigger.Train; tr != nil && g.split() {
+		env[purposeEnv(plugin.PurposeLand)] = "((" + tr.LandToken + "))"
+	}
+
+	return env
+}
+
 func (g *gen) baseGet(run string, tags []string) M {
 	return withTags(M{"get": "base", "resource": branchResource(g.runs[run].Trigger.Base)}, tags)
 }
@@ -1035,6 +1059,13 @@ func (g *gen) sweepJob(run string) M {
 
 	list := limited(g.toolTask("sweep", tags, names("config"), []string{"sweep", "gate"}, []string{"write-cache"},
 		g.trusted(run), "sweep"), planKey, g.planMinutes())
+
+	// A train's list step builds and lands its candidates: it alone holds the token that pushes.
+	if g.train(run) {
+		list = limited(g.toolTask("train", tags, names("config"), []string{"sweep", "gate"}, []string{"write-cache"},
+			g.landing(run), "train"), planKey, g.planMinutes())
+	}
+
 	plan := limited(g.toolTask("plan", tags, names("sweep", "base"), []string{"plans"}, []string{"plan-cache"},
 		g.untrusted(run), "sweep-plan"), planKey, g.planMinutes())
 	write := limited(g.toolTask("write", tags, names("sweep", "plans", "config"), []string{"handoffs"}, []string{"write-cache"},
@@ -1681,8 +1712,12 @@ func (g *gen) groups(p M) []any {
 	var out []any
 
 	for _, r := range g.spec.Runs {
-		jobs := []string{planJob(r.Name)}
-		if r.Trigger.Kind == "pull_requests" {
+		var jobs []string
+		if !g.train(r.Name) {
+			jobs = append(jobs, planJob(r.Name))
+		}
+
+		if proposed(r) {
 			jobs = append(jobs, sweepJob(r.Name))
 		}
 
@@ -1895,6 +1930,10 @@ func handOffTrigger(tags []string) M {
 // sweepWrite hands on a forge's change as its run.json, the mock
 // resource's version.
 func (g *gen) sweepWrite(run string) []string {
+	if g.train(run) {
+		return []string{"sweep-write", "--forge", "--train"}
+	}
+
 	if g.byForge(run) {
 		return []string{"sweep-write", "--forge"}
 	}

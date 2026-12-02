@@ -55,7 +55,7 @@ func TestAStepNamedWrongIsRefused(t *testing.T) {
 	}
 
 	if got := strings.Join(Names(), " "); got != "batch-end begin continuous-plan end pipeline plan proposed-plan proposed-write report-error "+
-		"stale start sweep sweep-plan sweep-write tools" {
+		"stale start sweep sweep-plan sweep-write tools train" {
 		t.Errorf("steps %s", got)
 	}
 }

@@ -67,6 +67,7 @@ var byName = map[string]def{
 	"sweep":           {run: (*Task).sweep, tools: true},
 	"sweep-plan":      {run: (*Task).sweepPlan, tools: true},
 	"sweep-write":     {run: (*Task).sweepWrite, tools: true},
+	"train":           {run: (*Task).train, tools: true},
 	"pipeline":        {run: (*Task).pipeline, tools: true},
 	"stale":           {run: (*Task).stale, tools: true},
 	"start":           {run: (*Task).start, tools: true},

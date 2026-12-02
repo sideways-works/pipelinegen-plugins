@@ -46,7 +46,7 @@ func checkEnv(spec plugin.Spec, ci settings) error {
 			}
 
 			// A proposed change's tasks run its code, so at most the read token.
-			if r.Trigger.Kind == "pull_requests" {
+			if proposed(r) {
 				if err := atMostRead(spec, where, kinds); err != nil {
 					return err
 				}
@@ -72,7 +72,7 @@ func checkEnv(spec plugin.Spec, ci settings) error {
 
 	// The planner's secrets share the task that runs a proposed change's
 	// code, so none may be a token that writes.
-	if slices.ContainsFunc(spec.Runs, func(r plugin.SpecRun) bool { return r.Trigger.Kind == "pull_requests" }) {
+	if slices.ContainsFunc(spec.Runs, proposed) {
 		if err := noWriting(spec, "the planner", map[string]map[string]string{"planner": pl.Secrets}); err != nil {
 			return err
 		}
