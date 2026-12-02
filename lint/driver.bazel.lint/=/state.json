@@ -1,0 +1,10 @@
+{
+  "label": "//driver/bazel:lint",
+  "state": "passed",
+  "updated": "2026-12-02T02:52:23.421898546Z",
+  "seconds": 4.991457143,
+  "cpu_seconds": 23.15565699999999,
+  "cpu_wall": 4.997240776,
+  "cpu_stall": 0.9235600000000002,
+  "peak_mb": 1307
+}

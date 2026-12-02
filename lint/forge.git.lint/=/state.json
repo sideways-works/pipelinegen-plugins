@@ -1,0 +1,10 @@
+{
+  "label": "//forge/git:lint",
+  "state": "passed",
+  "updated": "2026-12-02T02:52:23.422026566Z",
+  "seconds": 4.244580897,
+  "cpu_seconds": 13.333037999999988,
+  "cpu_wall": 4.25193418,
+  "cpu_stall": 1.0035939999999997,
+  "peak_mb": 1647
+}
