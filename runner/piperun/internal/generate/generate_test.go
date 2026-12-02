@@ -528,6 +528,7 @@ func TestWhatPiperunCantRunIsRefusedByName(t *testing.T) {
 			s.Runs[0].Trigger = plugin.SpecTrigger{Kind: plugin.TriggerPullRequests, Base: "main"}
 			s.GitHub.Tokens[plugin.PurposeRead] = s.GitHub.Tokens[plugin.PurposeStore]
 		},
+		"a pull request's run that records": func(s *plugin.Spec, _ *Settings) { s.Runs[2].Suites[0].Records = true },
 		"a suite named as a pull request's write": func(s *plugin.Spec, _ *Settings) {
 			s.Runs[0].Trigger = plugin.SpecTrigger{Kind: plugin.TriggerPullRequests, Base: "main"}
 			s.Suites[0].Name, s.Runs[0].Suites[0].Suite, s.Runs[1].Suites[0].Suite = jobWrite, jobWrite, jobWrite

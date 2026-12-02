@@ -205,7 +205,8 @@ repository, and may not use YAML merge keys (`<<`).
 The runner refuses these by name rather than write a pipeline that would
 not do what the config says:
 
-- a forge's run;
+- a forge's run, and a pull request's run that records: its batch's end
+  observes the head's checkout, not the merge the slices ran on;
 - a suite with whole-suite checks, which are Concourse tasks;
 - a suite of task files (`run_slice`): on piperun a suite runs by its
   steps, through the CI program;

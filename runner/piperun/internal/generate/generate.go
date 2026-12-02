@@ -521,6 +521,16 @@ func claim(taken, values map[string]string, run, suite string) error {
 // pipelinegen's tree writes it.
 func gateValue(suite string) string { return "gate_" + strings.ReplaceAll(suite, "-", "_") }
 
+// trustedEnv is the trusted keys of the config the pipeline was written from, which pipelinegen reads a
+// proposed change's config with: no secret, so every step that calls pipelinegen gets them.
+func (g *gen) trustedEnv() map[string]string {
+	if g.s.Trusted == "" {
+		return nil
+	}
+
+	return map[string]string{envTrusted: g.s.Trusted}
+}
+
 // own is a step of pipelinegen's own: the tool in the planner's image, with the run's tokens, the
 // trusted keys and pipelinegen's variables.
 func (g *gen) own(run, suite string) Step {
@@ -708,10 +718,14 @@ func (g *gen) build(r plugin.SpecRun, trigger string) (Job, error) {
 	sh := make([]string, 0, 7)
 	buildTools := []string{toolBazelisk}
 
-	// a pull request's program is built from the commit its run tests, the head merged into its base
+	var env map[string]string
+
+	// a pull request's program is built from the commit its run tests, the head merged into its base,
+	// read with the trusted keys as deal reads them
 	if proposed(r) {
 		sh = append(sh, tools+toolPipelinegen+" tested --run "+r.Name+" --trigger .")
 		buildTools = []string{toolPipelinegen, toolBazelisk}
+		env = g.trustedEnv()
 	}
 
 	shell := lines(append(sh,
@@ -728,7 +742,7 @@ func (g *gen) build(r plugin.SpecRun, trigger string) (Job, error) {
 		Steps: []Step{
 			{Uses: "git"},
 			{
-				Name: "build " + pr.Target, Image: pr.Image,
+				Name: "build " + pr.Target, Image: pr.Image, Env: env,
 				Caches:  map[string]string{cacheBazel: cacheDir},
 				Tools:   buildTools,
 				Outputs: map[string]string{outProgram: dirProgram},
@@ -867,6 +881,8 @@ func (g *gen) suite(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuit
 		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s prepares in image %s and runs its slices in %s; on piperun a batch prepares and runs in one step's container, so in one image", ErrSpec, where, su.Steps.PrepareImage, su.Image)
 	case rs.Minutes <= 0:
 		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s has no time limit", ErrSpec, where)
+	case proposed(r) && rs.Records:
+		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s records, which a pull request's run can't on piperun: its batch's end observes the head's checkout, not the merge the slices ran on", ErrSpec, where)
 	}
 
 	if err := g.image(su.Image); err != nil {
@@ -986,6 +1002,7 @@ func (g *gen) batchStep(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.Spec
 	env[envSuite] = su.Name
 	env[envRecord] = strconv.FormatBool(rs.Records)
 	env[envRunFile] = "batches/run.json"
+	maps.Copy(env, g.trustedEnv())
 
 	secrets, err := g.stepSecrets(rs)
 	if err != nil {

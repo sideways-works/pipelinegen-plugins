@@ -154,6 +154,7 @@ pipelines:
               PIPELINEGEN_RUN: main
               PIPELINEGEN_RUN_FILE: batches/run.json
               PIPELINEGEN_SUITE: go
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
             caches:
               ci-golang: /ci/cache
             tools:
@@ -585,6 +586,7 @@ pipelines:
               PIPELINEGEN_RUN: main
               PIPELINEGEN_RUN_FILE: batches/run.json
               PIPELINEGEN_SUITE: sandboxes
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
             caches:
               ci-golang: /ci/cache
             tools:
@@ -710,6 +712,7 @@ pipelines:
               PIPELINEGEN_RUN: main
               PIPELINEGEN_RUN_FILE: batches/run.json
               PIPELINEGEN_SUITE: web
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
             secrets:
               API_KEY: web_test_key
             caches:
@@ -880,6 +883,7 @@ pipelines:
               PIPELINEGEN_RUN: nightly
               PIPELINEGEN_RUN_FILE: batches/run.json
               PIPELINEGEN_SUITE: go
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
             caches:
               ci-golang: /ci/cache
             tools:
@@ -1077,6 +1081,8 @@ pipelines:
           - uses: git
           - name: build //ci
             image: golang
+            env:
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
             caches:
               ci-bazel: /ci/cache
             tools:
@@ -1167,6 +1173,7 @@ pipelines:
               PIPELINEGEN_RUN: pr
               PIPELINEGEN_RUN_FILE: batches/run.json
               PIPELINEGEN_SUITE: go
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
             caches:
               ci-golang: /ci/cache
             tools:
@@ -1466,6 +1473,7 @@ pipelines:
               PIPELINEGEN_RUN: pr
               PIPELINEGEN_RUN_FILE: batches/run.json
               PIPELINEGEN_SUITE: sandboxes
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
             caches:
               ci-golang: /ci/cache
             tools:
@@ -1593,6 +1601,7 @@ pipelines:
               PIPELINEGEN_RUN: pr
               PIPELINEGEN_RUN_FILE: batches/run.json
               PIPELINEGEN_SUITE: web
+              PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
             secrets:
               API_KEY: web_test_key
             caches:
