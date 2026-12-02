@@ -6,6 +6,8 @@ Every release of concourse-runner, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-02
+
 ### Added
 
 - Train runs (capability `trains`, pipelinegen v0.13.0-rc.6 and later): a job `sweep-<run>` every `train.every` moves the train a step with `pipelinegen train`, the only task given the token that pushes, and hands each candidate on as a forge's change; the suites' tasks hold the read token alone

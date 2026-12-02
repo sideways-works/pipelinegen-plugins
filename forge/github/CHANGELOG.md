@@ -6,6 +6,8 @@ Every release of github-forge, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-02
+
 ### Added
 
 - The `land` capability, for a pipelinegen train: each pull request's `title` and `author`, and a `close` call that comments on a pull request and closes it
