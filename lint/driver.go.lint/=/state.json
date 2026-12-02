@@ -1,0 +1,10 @@
+{
+  "label": "//driver/go:lint",
+  "state": "passed",
+  "updated": "2026-12-02T02:44:39.279545339Z",
+  "seconds": 3.537056553,
+  "cpu_seconds": 13.987734999999986,
+  "cpu_wall": 3.5429839899999997,
+  "cpu_stall": 0.2525029999999999,
+  "peak_mb": 2224
+}
