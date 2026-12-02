@@ -42,6 +42,10 @@ type Settings struct {
 	// one config share a namespace, and a repository built by two runners may want the same
 	// pipeline names on both.
 	Pipelines map[string]string `json:"pipelines"`
+	// Integration is the key of the integration that imported the repository, such as github: a pull
+	// request's run then starts on the integration's pr event, as piperun takes changes there, rather
+	// than on the change trigger.
+	Integration string `json:"integration"`
 }
 
 type Resource struct {
@@ -182,6 +186,10 @@ func (s Settings) check() error {
 				bad("devices.%s: %q is none of %s", suite, d, strings.Join(devices, ", "))
 			}
 		}
+	}
+
+	if s.Integration != "" && !name.MatchString(s.Integration) {
+		bad("integration %q is no piperun name", s.Integration)
 	}
 
 	for _, run := range sortedKeys(s.Pipelines) {

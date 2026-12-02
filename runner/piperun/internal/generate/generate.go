@@ -780,6 +780,12 @@ func (g *gen) trigger(r plugin.SpecRun) (string, Trigger, error) {
 			return "", Trigger{}, fmt.Errorf("%w: run %s: changes from the forge %s can't run on piperun yet", ErrSpec, r.Name, t.Forge)
 		}
 
+		if g.set.Integration != "" {
+			with, err := integrationPR(r)
+
+			return triggerPull, Trigger{Uses: g.set.Integration, With: with}, err
+		}
+
 		return triggerPull, Trigger{Uses: "change", With: change(t)}, nil
 	}
 
@@ -809,6 +815,46 @@ func change(t plugin.SpecTrigger) map[string]any {
 	}
 
 	return with
+}
+
+// integrationPR is a pull request run's trigger on a repository an integration imported: the
+// integration's pr event, into the run's base, with the same fork and base rules as change. The event
+// filters by one label and by drafts left out; a filter it can't say is refused rather than dropped.
+func integrationPR(r plugin.SpecRun) (map[string]any, error) {
+	t := r.Trigger
+	with := map[string]any{"event": "pr", "branches": []string{t.Base}, "forks": false, "rebuild_on_base": true}
+
+	var cant []string
+
+	switch {
+	case t.Draft == nil:
+	case !*t.Draft:
+		with["drafts"] = false
+	default:
+		cant = append(cant, "draft: true (drafts alone)")
+	}
+
+	switch len(t.Labels) {
+	case 0:
+	case 1:
+		with["labels"] = t.Labels
+	default:
+		cant = append(cant, "more than one label (the event matches any one of them)")
+	}
+
+	if len(t.LabelsWithout) > 0 {
+		cant = append(cant, "labels_without")
+	}
+
+	if t.Head != "" {
+		cant = append(cant, "head")
+	}
+
+	if len(cant) > 0 {
+		return nil, fmt.Errorf("%w: run %s: the integration's pr event can't filter by %s", ErrSpec, r.Name, strings.Join(cant, ", "))
+	}
+
+	return with, nil
 }
 
 // cron is a timer run's trigger: its start each day it names, late by up to its window; piperun

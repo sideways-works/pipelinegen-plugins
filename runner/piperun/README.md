@@ -172,6 +172,7 @@ plugins:
 | `secrets.from` | Where piperun finds the secrets: `sealed` (the default), `env` or `file`; each secret's key is its var's name in `pipelinegen.yaml` |
 | `include` | A native `piperun.yaml` fragment of the repository's, relative to its root, merged into the file |
 | `pipelines` | Per run, the pipeline it writes, where not the run's own name: runs of one `pipelinegen.yaml` share a namespace, so a repository built by Concourse and piperun side by side can name its piperun runs `piperun-main` and still write `pipelines.main`, which the include targets. Two runs can't write one pipeline, and a name for no run of this runner is refused |
+| `integration` | The key of the integration that imported the repository, such as `github`. A pull request's run then starts on that integration's `pr` event (`branches: [<base>]`, `forks: false`, `rebuild_on_base: true`, `drafts: false` for `draft: false`, and one label), as piperun takes changes there, instead of on the `change` trigger. A filter the event can't say (`labels_without`, `head`, more than one label, drafts alone) is refused |
 
 pipelinegen is the spec's pin: piperun fetches it from its GitHub release,
 `pipelinegen-linux-amd64`, by the pin's `sha256`; a pin by `sums` alone, by

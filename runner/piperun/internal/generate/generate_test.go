@@ -118,7 +118,12 @@ func TestPiperunValidatesTheFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for name, text := range map[string][]byte{"merged": merged, "alone": alone} {
+	// a pull request's run on an integration's pr event
+	set.Integration = "github"
+	s.Runs[2].Trigger.LabelsWithout = nil
+	_, integration := generated(t, s, set)
+
+	for name, text := range map[string][]byte{"merged": merged, "alone": alone, "integration": integration} {
 		file := filepath.Join(t.TempDir(), FileName)
 		if err := os.WriteFile(file, text, 0o600); err != nil {
 			t.Fatal(err)
@@ -637,6 +642,7 @@ func TestTheConfigIsReadStrictly(t *testing.T) {
 		"a device":         func(c map[string]any) { c["devices"] = map[string]any{"go": []any{"/dev/sda"}} },
 		"an include out":   func(c map[string]any) { c["include"] = "../other/piperun.yaml" },
 		"an include root":  func(c map[string]any) { c["include"] = "/etc/piperun.yaml" },
+		"an integration":   func(c map[string]any) { c["integration"] = "Git Hub" },
 	} {
 		c := good()
 		change(c)
@@ -835,5 +841,42 @@ func TestAPullRequestsRunWritesOnlyInPinnedJobs(t *testing.T) {
 	// a branch's run keeps its checkout for the end, which attaches a recording run's lists
 	if f.Pipelines["main"].Jobs["go"].Trust != "" || f.Pipelines["main"].Jobs["go"].Steps[0].Uses != "git" {
 		t.Error("a branch's suite end lost its checkout")
+	}
+}
+
+// On a repository an integration imported, a pull request's run starts on the integration's pr event,
+// and a filter the event can't say is refused.
+func TestAPullRequestsRunOnAnIntegrationStartsOnItsPrEvent(t *testing.T) {
+	s, set := fixture(t)
+	set.Integration = "github"
+	s.Runs[2].Trigger.LabelsWithout = nil
+	s.Runs[2].Trigger.Labels = []string{"ready"}
+
+	f, _ := generated(t, s, set)
+
+	trig := f.Pipelines["pr"].Triggers[triggerPull]
+	if trig.Uses != "github" || trig.With["event"] != "pr" || fmt.Sprint(trig.With["branches"]) != "[main]" || trig.With["forks"] != false ||
+		trig.With["rebuild_on_base"] != true || trig.With["drafts"] != false || fmt.Sprint(trig.With["labels"]) != "[ready]" {
+		t.Errorf("the pr trigger: %+v", trig)
+	}
+
+	if f.Pipelines["main"].Triggers["push"].Uses != "git" {
+		t.Error("a branch's run left its git trigger")
+	}
+
+	for name, change := range map[string]func(*plugin.SpecTrigger){
+		"labels_without": func(tr *plugin.SpecTrigger) { tr.LabelsWithout = []string{"wip"} },
+		"two labels":     func(tr *plugin.SpecTrigger) { tr.Labels = []string{"a", "b"} },
+		"drafts alone":   func(tr *plugin.SpecTrigger) { d := true; tr.Draft = &d },
+		"a head":         func(tr *plugin.SpecTrigger) { tr.Head = "fix-*" },
+	} {
+		s, set := fixture(t)
+		set.Integration = "github"
+		s.Runs[2].Trigger.LabelsWithout = nil
+		change(&s.Runs[2].Trigger)
+
+		if _, _, err := Generate(s, set); !errors.Is(err, ErrSpec) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
