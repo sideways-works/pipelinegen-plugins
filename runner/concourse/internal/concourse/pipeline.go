@@ -405,7 +405,8 @@ func (g *gen) trigger(run string, tags []string, passed []string) []any {
 		return withTags(step, tags)
 	}
 
-	if t.Kind == "pull_requests" && t.Forge != "" {
+	// a forge's changes and a train's candidates come from the sweep's hand-offs alone
+	if g.byForge(run) {
 		return []any{withTags(M{"get": "handoff", "resource": plannedResource(run), "trigger": true, "version": "every"}, tags)}
 	}
 

@@ -2,6 +2,7 @@ package concourse
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -41,6 +42,40 @@ func TestATrainRunIsSweptByItsTrainAndHandedOnAsAForgesChange(t *testing.T) {
 	if !regexp.MustCompile(`- train\n`).MatchString(sweep) || !regexp.MustCompile(`- sweep-write\n\s*- --forge\n\s*- --train\n`).MatchString(sweep) ||
 		!strings.Contains(sweep, "file: handoffs/((.:handoff))/run.json") {
 		t.Errorf("the train's job:\n%s", sweep)
+	}
+
+	// each suite of the train's run takes the candidates the sweep hands on
+	jobs, _ := p["jobs"].([]any) //nolint:errcheck // checked by what it holds
+	suites := 0
+
+	for _, j := range jobs {
+		m, _ := j.(M)                 //nolint:errcheck // a job, checked by its name
+		name, _ := m["name"].(string) //nolint:errcheck // a job's name, checked by its prefix
+
+		if !strings.HasPrefix(name, "pr-") {
+			continue
+		}
+
+		suites++
+
+		if job := text(t, m); !strings.Contains(job, "get: handoff\n") || !strings.Contains(job, "resource: planned-pr\n") || strings.Contains(job, "branch-\n") || strings.Contains(job, "plan-pr") {
+			t.Errorf("%s doesn't follow the train's hand-offs:\n%s", name, job)
+		}
+	}
+
+	if suites == 0 {
+		t.Error("the train's run has no suite jobs")
+	}
+
+	if fly, err := exec.LookPath("fly"); err == nil {
+		file := filepath.Join(t.TempDir(), "p.yml")
+		if err := os.WriteFile(file, []byte(text(t, p)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if out, err := exec.CommandContext(t.Context(), fly, "validate-pipeline", "--strict", "-c", file, "-v", "github_token=x", "-v", "land_token=x").CombinedOutput(); err != nil {
+			t.Fatalf("fly: %v\n%s", err, out)
+		}
 	}
 
 	groups, _ := p["groups"].([]any) //nolint:errcheck // checked by what it holds

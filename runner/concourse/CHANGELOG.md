@@ -6,6 +6,12 @@ Every release of concourse-runner, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-03
+
+### Fixed
+
+- A train run's suite jobs take the candidates its train job hands on (`planned-<run>`), as a forge's run's do; they were written as a branch run's, getting a branch with no name after a planning job the train run doesn't have, so `fly validate-pipeline` refused the pipeline
+
 ## [0.12.0] - 2026-12-02
 
 ### Added
