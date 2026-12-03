@@ -1,0 +1,10 @@
+{
+  "label": "//sbom/openapi:lint",
+  "state": "passed",
+  "updated": "2026-12-03T02:39:18.033159681Z",
+  "seconds": 2.305143057,
+  "cpu_seconds": 9.12323400000001,
+  "cpu_wall": 2.31219816,
+  "cpu_stall": 0.15940299999999996,
+  "peak_mb": 2473
+}
