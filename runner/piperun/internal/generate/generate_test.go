@@ -198,6 +198,39 @@ func TestEverySuiteRunsInItsBatches(t *testing.T) {
 	}
 }
 
+// A batch pipelinegen didn't deal runs nothing and passes, and still leaves every output the step
+// declares, empty: piperun fails a step that passes without writing one.
+func TestABatchDealtNothingStillLeavesItsOutputs(t *testing.T) {
+	s, set := fixture(t)
+	f, _ := generated(t, s, set)
+
+	for _, r := range s.Runs {
+		for _, rs := range r.Suites {
+			st := f.Pipelines[r.Name].Jobs[rs.Suite+batchesSuffix].Steps[1]
+			dir := t.TempDir()
+
+			if err := os.MkdirAll(filepath.Join(dir, dealtInput, "batches", "0"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+
+			cmd := exec.CommandContext(t.Context(), "sh", "-ec", st.Shell)
+			cmd.Dir = dir
+
+			cmd.Env = append(os.Environ(), envMatrix+"=3")
+
+			if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "dealt no batch 3: nothing to run") {
+				t.Fatalf("%s/%s: %v\n%s", r.Name, rs.Suite, err, out)
+			}
+
+			for name, out := range st.Outputs {
+				if fi, err := os.Stat(filepath.Join(dir, out)); err != nil || !fi.IsDir() {
+					t.Errorf("%s/%s: output %s at %s isn't left: %v", r.Name, rs.Suite, name, out, err)
+				}
+			}
+		}
+	}
+}
+
 // A batch's end is a hook piperun runs as a task of its own, with the step's outputs put back where
 // the step left them beside a fresh checkout, and in a pull request's build only as a pinned tool: it
 // runs pipelinegen with no shell, naming the batch by the matrix's variable and the checkout as the

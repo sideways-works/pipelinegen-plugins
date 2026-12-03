@@ -165,6 +165,7 @@ pipelines:
             shell: |
               b=${PIPERUN_MATRIX_BATCH:-0}
               if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
+                mkdir -p .pipelinegen/batch/result .pipelinegen/batch/coverage
                 echo "pipelinegen dealt no batch $b: nothing to run"
                 exit 0
               fi
@@ -600,6 +601,7 @@ pipelines:
             shell: |
               b=${PIPERUN_MATRIX_BATCH:-0}
               if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
+                mkdir -p .pipelinegen/batch/result .pipelinegen/batch/coverage
                 echo "pipelinegen dealt no batch $b: nothing to run"
                 exit 0
               fi
@@ -726,6 +728,7 @@ pipelines:
             shell: |
               b=${PIPERUN_MATRIX_BATCH:-0}
               if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
+                mkdir -p .pipelinegen/batch/result .pipelinegen/batch/coverage
                 echo "pipelinegen dealt no batch $b: nothing to run"
                 exit 0
               fi
@@ -894,6 +897,7 @@ pipelines:
             shell: |
               b=${PIPERUN_MATRIX_BATCH:-0}
               if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
+                mkdir -p .pipelinegen/batch/result .pipelinegen/batch/coverage
                 echo "pipelinegen dealt no batch $b: nothing to run"
                 exit 0
               fi
@@ -1184,6 +1188,7 @@ pipelines:
             shell: |
               b=${PIPERUN_MATRIX_BATCH:-0}
               if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
+                mkdir -p .pipelinegen/batch/result .pipelinegen/batch/coverage
                 echo "pipelinegen dealt no batch $b: nothing to run"
                 exit 0
               fi
@@ -1487,6 +1492,7 @@ pipelines:
             shell: |
               b=${PIPERUN_MATRIX_BATCH:-0}
               if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
+                mkdir -p .pipelinegen/batch/result .pipelinegen/batch/coverage
                 echo "pipelinegen dealt no batch $b: nothing to run"
                 exit 0
               fi
@@ -1615,6 +1621,7 @@ pipelines:
             shell: |
               b=${PIPERUN_MATRIX_BATCH:-0}
               if [ ! -f pipelinegen/batches/"$b"/slices.json ]; then
+                mkdir -p .pipelinegen/batch/result .pipelinegen/batch/coverage
                 echo "pipelinegen dealt no batch $b: nothing to run"
                 exit 0
               fi

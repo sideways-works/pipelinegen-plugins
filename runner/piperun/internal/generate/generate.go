@@ -1017,10 +1017,12 @@ func (g *gen) batches(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSu
 }
 
 // batchIndex is pipelinegen's number of the step's batch, its matrix value, 0 without a matrix. A
-// batch past those pipelinegen dealt has nothing to run.
+// batch past those pipelinegen dealt has nothing to run: it still leaves its outputs, empty, as piperun
+// fails a step that passes without writing them, and its end has nothing to read in them.
 var batchIndex = []string{
 	`b=${` + envMatrix + `:-0}`,
 	`if [ ! -f ` + dealtInput + `/batches/"$b"/slices.json ]; then`,
+	`  mkdir -p ` + batchDir + `/` + outResult + ` ` + batchDir + `/` + outCoverage,
 	`  echo "pipelinegen dealt no batch $b: nothing to run"`,
 	`  exit 0`,
 	`fi`,
