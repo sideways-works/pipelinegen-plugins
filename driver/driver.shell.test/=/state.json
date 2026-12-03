@@ -1,0 +1,10 @@
+{
+  "label": "//driver/shell:test",
+  "state": "passed",
+  "updated": "2026-12-03T02:09:37.416031733Z",
+  "seconds": 26.248845235,
+  "cpu_seconds": 33.988613,
+  "cpu_wall": 26.280950491,
+  "cpu_stall": 1.14439,
+  "peak_mb": 780
+}
