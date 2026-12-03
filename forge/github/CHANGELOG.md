@@ -6,6 +6,12 @@ Every release of github-forge, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-03
+
+### Fixed
+
+- A pull request's ready time is its newest `ready_for_review` event across every page of its timeline, not the first page's: a pull request with more than 100 timeline events was read as last marked ready long ago, so once_per_ready refused it for any run since, however often it was marked ready again
+
 ## [0.6.0] - 2026-12-02
 
 ### Added

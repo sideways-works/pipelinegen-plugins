@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sideways-works/pipelinegen/plugin"
 )
@@ -88,6 +89,34 @@ func TestReadySinceComesFromTheTimeline(t *testing.T) {
 
 	got := listChanges(t, f, plugin.ChangesArgs{Base: "main", Filters: plugin.ChangesFilters{ReadySince: true}})
 	if len(got) != 1 || got[0].ReadySince == nil || got[0].ReadySince.Format("2006-01-02") != "2026-02-01" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// A timeline runs oldest first, a page of perPage at a time: the newest ready event of a long one is on
+// its last page.
+func TestReadySinceIsTheNewestOfALongTimeline(t *testing.T) {
+	filler := strings.Repeat(`{"event": "labeled", "created_at": "2026-01-15T00:00:00Z"}, `, perPage-1)
+	pages := map[string]string{
+		"1": `[` + filler + `{"event": "ready_for_review", "created_at": "2026-02-01T00:00:00Z"}]`,
+		"2": `[{"event": "convert_to_draft", "created_at": "2026-03-01T00:00:00Z"}, {"event": "ready_for_review", "created_at": "2026-03-01T00:00:10Z"}]`,
+	}
+
+	f := &fakeGitHub{}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/repos/o/r/pulls":
+			write(w, `[{"number": 7, "created_at": "2026-01-01T00:00:00Z", "head": {"sha": "`+headSHA+`", "ref": "b", "repo": {"id": 1}}, "base": {"ref": "main", "repo": {"id": 1}}}]`)
+		case r.URL.Path == "/repos/o/r/issues/7/timeline" && pages[r.URL.Query().Get("page")] != "":
+			write(w, pages[r.URL.Query().Get("page")])
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(f.Close)
+
+	got := listChanges(t, f, plugin.ChangesArgs{Base: "main", Filters: plugin.ChangesFilters{ReadySince: true}})
+	if len(got) != 1 || got[0].ReadySince == nil || !got[0].ReadySince.Equal(time.Date(2026, 3, 1, 0, 0, 10, 0, time.UTC)) {
 		t.Fatalf("%+v", got)
 	}
 }

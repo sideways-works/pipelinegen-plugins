@@ -170,18 +170,13 @@ func changesOf(pulls []listed, base string, ready map[int]time.Time) []plugin.Ch
 // maxRound is the most requests the core sends in one round.
 const maxRound = 20
 
+// timelinePages is the most pages of a pull request's timeline read, 3000 events.
+const timelinePages = 30
+
 func readyTimes(repo string, pulls []listed, responses []plugin.HTTPResponse, read Body) (map[int]time.Time, []plugin.HTTPRequest, error) {
 	type event struct {
 		Event     string `json:"event"`
 		CreatedAt timeOf `json:"created_at"`
-	}
-
-	got := map[string]plugin.HTTPResponse{}
-
-	for _, r := range responses {
-		if strings.HasPrefix(r.ID, "timeline-") {
-			got[r.ID] = r
-		}
 	}
 
 	ready := map[int]time.Time{}
@@ -189,28 +184,20 @@ func readyTimes(repo string, pulls []listed, responses []plugin.HTTPResponse, re
 	var more []plugin.HTTPRequest
 
 	for _, p := range pulls {
-		id := "timeline-" + strconv.Itoa(p.Number)
+		// the timeline runs oldest first: the newest ready event may be on its last page
+		events, next, err := paged[event]("timeline-"+strconv.Itoa(p.Number), plugin.PurposeChanges,
+			repo+"/issues/"+strconv.Itoa(p.Number)+"/timeline", responses, read, timelinePages, false)
+		if err != nil {
+			return nil, nil, err
+		}
 
-		r, ok := got[id]
-		if !ok {
-			q, err := request(id, "GET", pageURL(repo+"/issues/"+strconv.Itoa(p.Number)+"/timeline", 1), plugin.PurposeChanges, nil)
-			if err != nil {
-				return nil, nil, err
-			}
-
-			withoutVersion(&q)
-
+		if next != nil {
 			// Requests past the cap are asked again next round.
 			if len(more) < maxRound {
-				more = append(more, q)
+				more = append(more, *next)
 			}
 
 			continue
-		}
-
-		var events []event
-		if err := decode(r, read, &events); err != nil {
-			return nil, nil, err
 		}
 
 		since := p.CreatedAt.Time
