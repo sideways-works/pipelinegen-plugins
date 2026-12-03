@@ -1,0 +1,10 @@
+{
+  "label": "//templates/forge:test",
+  "state": "passed",
+  "updated": "2026-12-03T02:37:53.372091983Z",
+  "seconds": 24.766211017,
+  "cpu_seconds": 27.517167999999998,
+  "cpu_wall": 25.446351033,
+  "cpu_stall": 0.70552,
+  "peak_mb": 677
+}

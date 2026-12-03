@@ -1,0 +1,10 @@
+{
+  "label": "//store/s3:test",
+  "state": "passed",
+  "updated": "2026-12-03T02:30:07.41230569Z",
+  "seconds": 30.702917439,
+  "cpu_seconds": 30.227444000000002,
+  "cpu_wall": 30.764902148,
+  "cpu_stall": 0.798674,
+  "peak_mb": 684
+}

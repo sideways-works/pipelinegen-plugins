@@ -1,0 +1,10 @@
+{
+  "label": "//templates/driver:lint",
+  "state": "passed",
+  "updated": "2026-12-03T02:45:03.59163912Z",
+  "seconds": 9.235193178,
+  "cpu_seconds": 25.299390999999986,
+  "cpu_wall": 9.25472036,
+  "cpu_stall": 1.03078,
+  "peak_mb": 3878
+}

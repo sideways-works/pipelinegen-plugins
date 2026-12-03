@@ -1,0 +1,10 @@
+{
+  "label": "//runner/piperun:lint",
+  "state": "passed",
+  "updated": "2026-12-03T02:39:18.032895157Z",
+  "seconds": 2.580497087,
+  "cpu_seconds": 10.314747999999994,
+  "cpu_wall": 2.5856015770000003,
+  "cpu_stall": 0.183411,
+  "peak_mb": 2403
+}

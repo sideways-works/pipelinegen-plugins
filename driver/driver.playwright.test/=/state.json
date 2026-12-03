@@ -1,0 +1,10 @@
+{
+  "label": "//driver/playwright:test",
+  "state": "passed",
+  "updated": "2026-12-03T02:10:41.425415905Z",
+  "seconds": 36.315527108,
+  "cpu_seconds": 63.574433,
+  "cpu_wall": 36.39553501,
+  "cpu_stall": 1.578875,
+  "peak_mb": 959
+}
