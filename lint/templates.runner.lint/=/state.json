@@ -1,0 +1,10 @@
+{
+  "label": "//templates/runner:lint",
+  "state": "passed",
+  "updated": "2026-12-03T02:35:46.510186402Z",
+  "seconds": 9.710219815,
+  "cpu_seconds": 27.149967000000004,
+  "cpu_wall": 9.715124573,
+  "cpu_stall": 1.0098849999999988,
+  "peak_mb": 3994
+}
