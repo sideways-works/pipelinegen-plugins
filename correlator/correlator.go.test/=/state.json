@@ -1,0 +1,10 @@
+{
+  "label": "//correlator/go:test",
+  "state": "passed",
+  "updated": "2026-12-04T02:23:19.419663002Z",
+  "seconds": 61.359892964,
+  "cpu_seconds": 125.279064,
+  "cpu_wall": 61.402225854,
+  "cpu_stall": 1.62639,
+  "peak_mb": 828
+}
