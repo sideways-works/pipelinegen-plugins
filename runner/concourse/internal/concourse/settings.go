@@ -72,6 +72,36 @@ func atLeast(version, least string) bool {
 	return !strings.Contains(version, "-")
 }
 
+// atLeastRC tells whether version is least, a prerelease vMAJOR.MINOR.PATCH-rc.N, or later: a later
+// rc.N of the same core, its final release, or a later core.
+func atLeastRC(version, least string) bool {
+	core, rc, ok := strings.Cut(least, "-rc.")
+	if !ok {
+		return atLeast(version, least)
+	}
+
+	v, vok := versionParts(version)
+	m, mok := versionParts(core)
+
+	if !vok || !mok {
+		return false
+	}
+
+	if v != m {
+		return atLeast(version, core)
+	}
+
+	_, pre, isPre := strings.Cut(version, "-rc.")
+	if !strings.Contains(version, "-") {
+		return true
+	}
+
+	n, err := strconv.Atoi(pre)
+	want, werr := strconv.Atoi(rc)
+
+	return isPre && err == nil && werr == nil && n >= want
+}
+
 func versionParts(version string) ([3]int, bool) {
 	var out [3]int
 

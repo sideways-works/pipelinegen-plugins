@@ -599,3 +599,35 @@ func TestAnEndThatCantFetchItsOwnToolsIsUnrecorded(t *testing.T) {
 		t.Errorf("exit %d\n%s", code, out)
 	}
 }
+
+// The start gives `tree` the batches directory its suite's end reads only where the pinned pipelinegen
+// takes it, as the pipeline says.
+func TestTheStartGivesTheTreeItsBatchesWhereThePipelineSays(t *testing.T) {
+	for _, claims := range []bool{false, true} {
+		env := []string{"PIPELINEGEN_RUN=pr", "PIPELINEGEN_SUITE=e2e"}
+		if claims {
+			env = append(env, "PIPELINEGEN_CLAIMS=true")
+		}
+
+		tk, out := task(t, env...)
+		fakeTool(t, tk, "echo \"$@\" >> args\nmkdir -p gate\necho '[]' > gate/gate.json\n")
+
+		// Concourse gives the task its outputs' directories
+		if err := os.MkdirAll(filepath.Join(tk.Dir, "batches"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+
+		if code := tk.start(nil); code != 0 {
+			t.Fatalf("exit %d: %s", code, out)
+		}
+
+		got := readFile(t, filepath.Join(tk.Dir, "args"))
+		if strings.Contains(got, "--batches batches") != claims || !strings.HasPrefix(got, "tree --run pr --suite e2e ") {
+			t.Errorf("claims %v: tree %q", claims, got)
+		}
+
+		if got := readFile(t, filepath.Join(tk.Dir, "batches", "batches.json")); got != "[]\n" {
+			t.Errorf("claims %v: batches %q", claims, got)
+		}
+	}
+}

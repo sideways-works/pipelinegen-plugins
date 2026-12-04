@@ -2,6 +2,7 @@ package concourse
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -75,5 +76,31 @@ func TestZipAndCommitPinsFollowThePinnedPipelinegen(t *testing.T) {
 				t.Errorf("no task fetches the plugins as\n%s", c.lines)
 			}
 		})
+	}
+}
+
+// From pipelinegen v0.13.0-rc.13 on, a suite job's start gives `tree` its batches directory.
+func TestTheStartClaimsTheSuiteFromThePipelinegenThatCan(t *testing.T) {
+	for v, want := range map[string]bool{
+		"v0.12.5": false, "v0.13.0-rc.12": false, "v0.13.0-rc.13": true, "v0.13.0-rc.14": true,
+		"v0.13.0": true, "v0.14.0-rc.1": true, "": true,
+	} {
+		spec, root := fixture(t)
+
+		pg := plugin.SpecTool{Name: "pipelinegen", Kind: plugin.ToolPipelinegen, Repository: "o/pipelinegen", Version: v, SHA256: "aaa"}
+		if v == "" {
+			pg = plugin.SpecTool{Name: "pipelinegen", Kind: plugin.ToolPipelinegen, Repository: "o/pipelinegen", Commit: strings.Repeat("0", 40)}
+		}
+
+		spec.Tools[0] = pg
+
+		p, err := Generate(spec, root)
+		if err != nil {
+			t.Fatalf("%q: %v", v, err)
+		}
+
+		if got := strings.Contains(fmt.Sprint(p), envClaims); got != want {
+			t.Errorf("pipelinegen %q: %s %v, want %v", v, envClaims, got, want)
+		}
 	}
 }

@@ -21,7 +21,16 @@ func (t *Task) start([]string) int {
 
 	run, suite := t.getenv("PIPELINEGEN_RUN"), t.getenv("PIPELINEGEN_SUITE")
 
-	if code := t.call(t.Env, tool, "tree", "--run", run, "--suite", suite, "--trigger", "trigger", "--out", "source", "--gate", "gate"); code != 0 {
+	// a pipelinegen that takes it runs nothing while another build holds the suite, and says so where
+	// the suite's end reads it
+	var code int
+	if t.getenv("PIPELINEGEN_CLAIMS") != "" {
+		code = t.call(t.Env, tool, "tree", "--run", run, "--suite", suite, "--trigger", "trigger", "--out", "source", "--gate", "gate", "--batches", "batches")
+	} else {
+		code = t.call(t.Env, tool, "tree", "--run", run, "--suite", suite, "--trigger", "trigger", "--out", "source", "--gate", "gate")
+	}
+
+	if code != 0 {
 		return code
 	}
 

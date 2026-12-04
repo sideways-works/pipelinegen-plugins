@@ -51,7 +51,7 @@ jobs:
                 PIPELINEGEN_LIMIT: limits.steps=20
                 PIPELINEGEN_PACKAGE_CACHE: pkgcache
                 PIPELINEGEN_PIPELINE: fixture
-                PIPELINEGEN_PIPELINE_SHA256: fd3845091ab2eab82f521d37026db0703309321668c5f30adbaa32cafea2102c
+                PIPELINEGEN_PIPELINE_SHA256: 60b8b26b7cdb38b225348459deee41c05909397d21f3176205e0f97a713a3b75
                 PIPELINEGEN_PIPELINE_STEP: "1"
                 PIPELINEGEN_PLUGINS: ""
                 PIPELINEGEN_PRIVATE: ""
@@ -1556,6 +1556,7 @@ jobs:
                 PIPELINEGEN_BAZELISK: tools/bazelisk
                 PIPELINEGEN_BAZELISK_SHA256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                 PIPELINEGEN_BAZELISK_VERSION: v1.27.0
+                PIPELINEGEN_CLAIMS: "true"
                 PIPELINEGEN_JOB_URL: https://ci.example/teams/fixture/pipelines/fixture/jobs/main-backend
                 PIPELINEGEN_LIMIT: limits.steps=20
                 PIPELINEGEN_PACKAGE_CACHE: pkgcache
@@ -3422,6 +3423,7 @@ jobs:
                 PIPELINEGEN_BAZELISK: tools/bazelisk
                 PIPELINEGEN_BAZELISK_SHA256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                 PIPELINEGEN_BAZELISK_VERSION: v1.27.0
+                PIPELINEGEN_CLAIMS: "true"
                 PIPELINEGEN_JOB_URL: https://ci.example/teams/fixture/pipelines/fixture/jobs/main-e2e
                 PIPELINEGEN_LIMIT: limits.steps=20
                 PIPELINEGEN_PACKAGE_CACHE: pkgcache
@@ -5520,6 +5522,7 @@ jobs:
                 PIPELINEGEN_BAZELISK: tools/bazelisk
                 PIPELINEGEN_BAZELISK_SHA256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                 PIPELINEGEN_BAZELISK_VERSION: v1.27.0
+                PIPELINEGEN_CLAIMS: "true"
                 PIPELINEGEN_JOB_URL: https://ci.example/teams/fixture/pipelines/fixture/jobs/nightly-backend
                 PIPELINEGEN_LIMIT: limits.steps=20
                 PIPELINEGEN_PACKAGE_CACHE: pkgcache
@@ -7378,6 +7381,7 @@ jobs:
                 PIPELINEGEN_BAZELISK: tools/bazelisk
                 PIPELINEGEN_BAZELISK_SHA256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                 PIPELINEGEN_BAZELISK_VERSION: v1.27.0
+                PIPELINEGEN_CLAIMS: "true"
                 PIPELINEGEN_JOB_URL: https://ci.example/teams/fixture/pipelines/fixture/jobs/nightly-e2e
                 PIPELINEGEN_LIMIT: limits.steps=20
                 PIPELINEGEN_PACKAGE_CACHE: pkgcache
@@ -10863,6 +10867,7 @@ jobs:
                 PIPELINEGEN_BAZELISK: tools/bazelisk
                 PIPELINEGEN_BAZELISK_SHA256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                 PIPELINEGEN_BAZELISK_VERSION: v1.27.0
+                PIPELINEGEN_CLAIMS: "true"
                 PIPELINEGEN_JOB_URL: https://ci.example/teams/fixture/pipelines/fixture/jobs/pr-backend
                 PIPELINEGEN_LIMIT: limits.steps=20
                 PIPELINEGEN_PACKAGE_CACHE: pkgcache
@@ -12722,6 +12727,7 @@ jobs:
                 PIPELINEGEN_BAZELISK: tools/bazelisk
                 PIPELINEGEN_BAZELISK_SHA256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                 PIPELINEGEN_BAZELISK_VERSION: v1.27.0
+                PIPELINEGEN_CLAIMS: "true"
                 PIPELINEGEN_JOB_URL: https://ci.example/teams/fixture/pipelines/fixture/jobs/pr-e2e
                 PIPELINEGEN_LIMIT: limits.steps=20
                 PIPELINEGEN_PACKAGE_CACHE: pkgcache

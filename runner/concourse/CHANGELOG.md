@@ -6,6 +6,12 @@ Every release of concourse-runner, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-12-04
+
+### Added
+
+- A suite job's start gives `pipelinegen tree` the batches directory its end reads (`--batches`), where the pinned pipelinegen takes it (v0.13.0-rc.13 and later, or a build of a commit): a build that starts while another build of the suite of the same head holds it runs nothing, says whose the suite is and until when, and its end ends nothing of the other build's. Two builds of one suite of a head, such as from a second version of its hand-off, ran every slice twice, and the first to end ended the suite under the other
+
 ## [0.12.2] - 2026-12-04
 
 ### Fixed

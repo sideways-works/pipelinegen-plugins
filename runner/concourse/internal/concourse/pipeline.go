@@ -1194,7 +1194,7 @@ func (g *gen) suiteJob(run, suite string) (M, error) {
 
 	plan = append(plan,
 		limited(g.toolTask("start", tags, names("trigger"), g.startOutputs(), nil,
-			g.env(run, suite, nil), "start"), stepsKey, g.stepMinutes()),
+			g.env(run, suite, g.claimsEnv()), "start"), stepsKey, g.stepMinutes()),
 		M{"load_var": "gate", "file": "gate/gate.json"},
 		M{"load_var": "batches", "file": "batches/batches.json"},
 		// Without a plan for this suite the gate is empty and nothing runs.
@@ -1533,6 +1533,24 @@ func (g *gen) bookkeepingFiles() bool {
 
 	return t.Commit != "" || atLeast(t.Version, minBookkeeping)
 }
+
+// minClaims is the first pipelinegen release whose `tree --batches` runs nothing while another build of
+// the suite of the same head holds it, and whose `report suite` then ends nothing of that build's.
+const minClaims = "v0.13.0-rc.13"
+
+// claimsEnv has the start task give `tree` the batches directory its suite's end reads, where the pinned
+// pipelinegen takes it: a release from minClaims on, or a build of a commit.
+func (g *gen) claimsEnv() M {
+	t := tool(g.spec, plugin.ToolPipelinegen)
+	if t.Commit == "" && !atLeastRC(t.Version, minClaims) {
+		return nil
+	}
+
+	return M{envClaims: "true"}
+}
+
+// envClaims tells the start task to pass `tree` its batches directory.
+const envClaims = "PIPELINEGEN_CLAIMS"
 
 func (g *gen) startOutputs() []string {
 	out := []string{"tools", "source", "gate", "batches"}

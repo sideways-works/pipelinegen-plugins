@@ -79,7 +79,7 @@ var toolCommands = map[string]toolCommand{
 	})},
 	"tree": {rootIsTrigger: true, flags: common(".", map[string]flagUse{
 		"run": other, "suite": other, "trigger": reads("trigger"),
-		"out": writes("source"), "gate": writes("gate"),
+		"out": writes("source"), "gate": writes("gate"), "batches": writes(""),
 	})},
 	"batches": {flags: common(".", map[string]flagUse{
 		"run": other, "suite": other, "trigger": reads("trigger"), "out": writes("batches"),
