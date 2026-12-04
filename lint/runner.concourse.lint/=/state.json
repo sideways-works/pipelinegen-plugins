@@ -1,0 +1,10 @@
+{
+  "label": "//runner/concourse:lint",
+  "state": "passed",
+  "updated": "2026-12-04T12:58:20.735949911Z",
+  "seconds": 15.349132033,
+  "cpu_seconds": 30.296266,
+  "cpu_wall": 15.40508688,
+  "cpu_stall": 1.699665,
+  "peak_mb": 1143
+}
