@@ -6,6 +6,12 @@ Every release of concourse-runner, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-04
+
+### Fixed
+
+- A pull request run's hand-off resource (`planned-<run>`) carries a label no pull request has, so a check started by hand lists nothing; it listed every open head as a new version, and each planned head's suites ran again beside the builds already running. Only the planning job's and the sweep's hand-offs give it versions, as before. Set the pipeline while no hand-off waits for its suite jobs: a changed source starts its versions afresh
+
 ## [0.12.1] - 2026-12-03
 
 ### Fixed

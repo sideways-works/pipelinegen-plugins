@@ -8553,6 +8553,8 @@ resources:
         base_branch: main
         ignore_paths:
             - pipelinegen hand-off of fixture pr
+        labels:
+            - pipelinegen hand-off of fixture pr, never a label
         repository: owner/fixture
       type: github-pr
     - name: sweep-pr-timer

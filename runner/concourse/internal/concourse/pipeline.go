@@ -347,15 +347,20 @@ func (g *gen) pullRequests(run string, pr plugin.SpecTrigger) M {
 
 // planned is a pull request run's hand-off, never checked: the pull request
 // check reorders versions it has seen, so suite jobs take the planning
-// job's puts in the order they land instead. Its ignore_paths, which only a
-// check reads, keeps its source apart from every other's, since Concourse
-// shares versions between equal sources.
+// job's puts in the order they land instead. Its ignore_paths and labels,
+// which only a check reads, keep its source apart from every other's, since
+// Concourse shares versions between equal sources, and the label, which no
+// pull request carries, leaves a check by hand nothing to list: every open
+// head as a version would start its suites again beside the ones running.
 func (g *gen) planned(run string, pr plugin.SpecTrigger) M {
+	own := "pipelinegen hand-off of " + g.spec.Pipeline + " " + run
+
 	src := M{
 		"repository":   g.spec.GitHub.Repository,
 		"access_token": "((" + g.tokenVar(plugin.PurposeChanges) + "))",
 		"base_branch":  pr.Base,
-		"ignore_paths": []string{"pipelinegen hand-off of " + g.spec.Pipeline + " " + run},
+		"ignore_paths": []string{own},
+		"labels":       []string{own + ", never a label"},
 	}
 
 	return M{"name": plannedResource(run), "type": "github-pr", "source": src, "check_every": "never"}

@@ -79,6 +79,12 @@ func TestPullRequestSuitesTakeEveryHandOff(t *testing.T) {
 		t.Errorf("hand-off source not the pipeline's and run's own: %s", got)
 	}
 
+	// A check by hand lists only pull requests with one of the labels, and none has this one; a get or
+	// a put never reads them.
+	if got := fmt.Sprint(src["labels"]); !strings.Contains(got, spec.Pipeline+" pr, never a label") {
+		t.Errorf("hand-off labels: %s", got)
+	}
+
 	for _, suite := range []string{"pr-backend", "pr-e2e"} {
 		get := firstGets(jobNamed(t, p, suite))["trigger"]
 		if get["resource"] != "planned-pr" || get["version"] != "every" || get["trigger"] != true || get["passed"] != nil ||

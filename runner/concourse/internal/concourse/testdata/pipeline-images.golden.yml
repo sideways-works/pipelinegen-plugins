@@ -51,7 +51,7 @@ jobs:
                 PIPELINEGEN_LIMIT: limits.steps=20
                 PIPELINEGEN_PACKAGE_CACHE: pkgcache
                 PIPELINEGEN_PIPELINE: fixture
-                PIPELINEGEN_PIPELINE_SHA256: e97e0a1d0ffdcb044e8220e2028d2d6c9d4b427c902fe0e4c32571f1228c8afe
+                PIPELINEGEN_PIPELINE_SHA256: fd3845091ab2eab82f521d37026db0703309321668c5f30adbaa32cafea2102c
                 PIPELINEGEN_PIPELINE_STEP: "1"
                 PIPELINEGEN_PLUGINS: ""
                 PIPELINEGEN_PRIVATE: ""
@@ -13941,6 +13941,8 @@ resources:
         base_branch: main
         ignore_paths:
             - pipelinegen hand-off of fixture pr
+        labels:
+            - pipelinegen hand-off of fixture pr, never a label
         repository: owner/fixture
       type: github-pr
     - name: sweep-pr-timer
