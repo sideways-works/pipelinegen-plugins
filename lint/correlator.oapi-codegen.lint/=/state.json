@@ -1,0 +1,10 @@
+{
+  "label": "//correlator/oapi-codegen:lint",
+  "state": "passed",
+  "updated": "2026-12-05T02:45:31.42084192Z",
+  "seconds": 15.415539588,
+  "cpu_seconds": 68.47830300000001,
+  "cpu_wall": 15.472053641,
+  "cpu_stall": 2.8586869999999998,
+  "peak_mb": 6167
+}
