@@ -1,0 +1,10 @@
+{
+  "label": "//:templates",
+  "state": "passed",
+  "updated": "2026-12-05T02:20:28.23455726Z",
+  "seconds": 20.014013221,
+  "cpu_seconds": 30.390416,
+  "cpu_wall": 20.067780673,
+  "cpu_stall": 1.014967,
+  "peak_mb": 852
+}
