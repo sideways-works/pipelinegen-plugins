@@ -1,0 +1,10 @@
+{
+  "label": "//templates/driver:test",
+  "state": "passed",
+  "updated": "2026-12-07T02:34:17.414009577Z",
+  "seconds": 106.089275702,
+  "cpu_seconds": 156.525764,
+  "cpu_wall": 106.121239784,
+  "cpu_stall": 8.322371,
+  "peak_mb": 1440
+}
