@@ -1,0 +1,12 @@
+{
+  "label": "//sbom/pg:test",
+  "state": "not run",
+  "url": "https://concourse.home.simulevski.at/teams/sideways-works/pipelines/pipelinegen-plugins/jobs/nightly-sbom",
+  "updated": "2026-12-07T03:02:19.479903408Z",
+  "failures": [
+    {
+      "test": "(memory)",
+      "tail": "not run: the worker had 1273 MB free of 1741 MB predicted, after waiting 1h0m0s"
+    }
+  ]
+}

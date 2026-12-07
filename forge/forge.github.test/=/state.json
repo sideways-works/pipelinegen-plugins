@@ -1,0 +1,10 @@
+{
+  "label": "//forge/github:test",
+  "state": "passed",
+  "updated": "2026-12-07T02:27:54.812328736Z",
+  "seconds": 54.454296512,
+  "cpu_seconds": 147.41157700000002,
+  "cpu_wall": 54.466593171,
+  "cpu_stall": 7.252330000000001,
+  "peak_mb": 1204
+}

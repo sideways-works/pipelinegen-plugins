@@ -1,0 +1,10 @@
+{
+  "label": "//sbom/npm:lint",
+  "state": "passed",
+  "updated": "2026-12-07T03:03:12.543636758Z",
+  "seconds": 4.190510876,
+  "cpu_seconds": 11.13484699999998,
+  "cpu_wall": 4.221697489,
+  "cpu_stall": 0.30439300000000014,
+  "peak_mb": 1935
+}
