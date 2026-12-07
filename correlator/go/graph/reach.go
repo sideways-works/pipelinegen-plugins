@@ -67,6 +67,12 @@ func fromOf(dir, file string) string {
 
 func reachNode(id goid.ID) string { return "node:go:reach:" + string(id) }
 
+// shared tells a junction every binary may reach, one no package's code or test binary scopes: a
+// hand-off to a func value or to an interface's method, or a method set.
+func shared(j string) bool {
+	return strings.HasPrefix(j, "node:go:") && !strings.HasPrefix(j, "node:go:reach:") && !strings.Contains(j, "@")
+}
+
 // hasMethodNode is the junction of the types of the tree with a method:
 // by its name and signature, which a type must match exactly to
 // implement an interface; a generic type's methods, whose signatures hold
@@ -132,7 +138,11 @@ func (r *reacher) components(from string, tt types.Type, own bool, why string) {
 		r.components(from, types.Unalias(tt), own, why)
 	case *types.Named:
 		if i, ok := r.decl(tt.Origin().Obj()); ok {
-			r.add(from, reachNode(r.t.Decls[i].ID))
+			// a test type exists only in its package's test binary, whose tests reach it by name: a
+			// junction every binary shares never holds one
+			if !r.t.Decls[i].Test || !shared(from) {
+				r.add(from, reachNode(r.t.Decls[i].ID))
+			}
 		} else if it, ok := tt.Underlying().(*types.Interface); ok {
 			r.iface(from, it, why+" ("+tt.String()+")")
 		}
@@ -227,7 +237,7 @@ func (r *reacher) reachType(tn *types.TypeName) {
 		r.results(from, m, why)
 	}
 
-	if types.IsInterface(named) {
+	if types.IsInterface(named) || d.Test {
 		return
 	}
 
