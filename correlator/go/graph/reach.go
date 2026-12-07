@@ -74,15 +74,27 @@ func shared(j string) bool {
 }
 
 // hasMethodNode is the junction of the types of the tree with a method:
-// by its name and signature, which a type must match exactly to
-// implement an interface; a generic type's methods, whose signatures hold
-// its type parameters, by name alone.
+// by its name and signature, which a type must match to implement an
+// interface, its parameters' and results' names aside as Go sets them
+// aside; a generic type's methods, whose signatures hold its type
+// parameters, by name alone.
 func hasMethodNode(m string, sig *types.Signature) string {
 	if sig == nil {
 		return "node:go:has-method:" + m
 	}
 
-	return "node:go:has-method:" + m + " " + types.TypeString(sig, nil)
+	bare := types.NewSignatureType(nil, nil, nil, unnamed(sig.Params()), unnamed(sig.Results()), sig.Variadic())
+
+	return "node:go:has-method:" + m + " " + types.TypeString(bare, nil)
+}
+
+func unnamed(t *types.Tuple) *types.Tuple {
+	vars := make([]*types.Var, t.Len())
+	for i := range t.Len() {
+		vars[i] = types.NewParam(token.NoPos, nil, "", t.At(i).Type())
+	}
+
+	return types.NewTuple(vars...)
 }
 
 // junctionLink is a link of the junctions: it holds only while

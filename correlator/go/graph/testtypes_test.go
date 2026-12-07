@@ -132,3 +132,39 @@ func TestATestTypeBindsOnlyTheTestsOfItsOwnBinary(t *testing.T) {
 		})
 	}
 }
+
+// A type implements an interface's method whatever its results are named: context.Context names
+// Deadline's, a type of the tree often doesn't.
+func TestATypeMeetsAnInterfacesMethodWhateverItsResultsAreNamed(t *testing.T) {
+	more := maps.Clone(clockTests)
+	more["press/wallet/late.go"] = `package wallet
+
+import (
+	"context"
+	"time"
+)
+
+type late struct{ context.Context }
+
+func (late) Deadline() (time.Time, bool) { return time.Time{}, false }
+`
+
+	tree := load(t, pressRoot(t, more))
+
+	var handed, joins []string
+
+	for _, set := range allSets(t, tree) {
+		for _, l := range set.Links {
+			switch {
+			case l.From == "node:go:handed-to:example.com/tpl@group:press/wallet" && strings.HasPrefix(l.To, "node:go:has-method:Deadline "):
+				handed = append(handed, l.To)
+			case l.To == "node:go:reach:go:press/wallet#type:late" && strings.HasPrefix(l.From, "node:go:has-method:Deadline "):
+				joins = append(joins, l.From)
+			}
+		}
+	}
+
+	if len(handed) != 1 || !slices.Equal(handed, joins) {
+		t.Errorf("a context handed over reaches %v, the type is reached from %v", handed, joins)
+	}
+}
