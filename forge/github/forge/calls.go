@@ -238,7 +238,7 @@ func status(c Config, req plugin.ExchangeRequest, read Body) (plugin.Round, erro
 	}
 
 	r, err := request("status", "POST", repo+"/statuses/"+url.PathEscape(a.Commit), plugin.PurposeReport, statusBody{
-		State: a.State, Context: a.Context, Description: a.Text, TargetURL: a.URL,
+		State: a.State, Context: a.Context, Description: fitDescription(a.Text), TargetURL: a.URL,
 	})
 	if err != nil {
 		return plugin.Round{}, err
