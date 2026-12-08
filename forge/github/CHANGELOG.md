@@ -8,7 +8,7 @@ Every release of github-forge, newest first. The format follows
 
 ### Fixed
 
-- A status description over 140 characters, which GitHub refuses with the whole status, is shortened to 140 characters before it is posted: counted in characters, not bytes, cut after a whole word where one ends near the limit, never inside a character, and ended with an ellipsis
+- GitHub refuses a status whose description is over 140 characters, so such a description is shortened before it is posted. It counts characters, not bytes, cuts after a whole word where one ends near the limit and never inside a character, and ends with an ellipsis
 
 ## [0.6.1] - 2026-12-03
 
