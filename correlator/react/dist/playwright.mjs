@@ -167,7 +167,19 @@ function notAMapAnswer(status, type, text) {
   const why = /html/i.test(type) ? notAMap(text) ?? "an HTML page's type" : notAMap(text);
   return why ? `${what}: ${why}, not a source map` : void 0;
 }
-async function fetchMap(page, url) {
+function notTheScript(fns) {
+  let end = 0;
+  for (const f of fns) for (const r of f.ranges) end = Math.max(end, r.endOffset);
+  return (status, type, text) => {
+    const what = `HTTP ${status}${type ? `, ${type}` : ""}`;
+    if (status < 200 || status > 299) return what;
+    if (/html/i.test(type)) return `${what}: an HTML page, not the script`;
+    if (text.length < end)
+      return `${what}: ${text.length} characters, shorter than the ${end} the browser ran`;
+    return void 0;
+  };
+}
+async function fetchText(page, url, refuse) {
   const why = [];
   try {
     const r = await page.evaluate(
@@ -187,7 +199,7 @@ async function fetchMap(page, url) {
     );
     if ("error" in r) why.push(`in the page: ${r.error}`);
     else {
-      const no = notAMapAnswer(r.status, r.type, r.text);
+      const no = refuse(r.status, r.type, r.text);
       if (!no) return { text: r.text };
       why.push(`in the page: ${no}`);
     }
@@ -197,13 +209,18 @@ async function fetchMap(page, url) {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(mapFetchSeconds * 1e3) });
     const text = r.ok ? await r.text() : "";
-    const no = notAMapAnswer(r.status, r.headers.get("content-type") ?? "", text);
+    const no = refuse(r.status, r.headers.get("content-type") ?? "", text);
     if (!no) return { text };
     why.push(`from the test process: ${no}`);
   } catch (e) {
     why.push(`from the test process: ${e.message}`);
   }
   return { why: `${url}: ${why.join("; ")}` };
+}
+async function scriptText(page, url, source, fns) {
+  if (source) return source;
+  const got = await fetchText(page, url, notTheScript(fns));
+  return "text" in got ? got.text : source;
 }
 function writeOnce(path, data) {
   if (existsSync3(path)) return;
@@ -316,14 +333,15 @@ var Recorder = class {
     for (const e of entries) {
       if (!/^https?:/.test(e.url)) continue;
       const fns = e.functions;
+      const source = this.scripts.has(e.url) ? e.source : await scriptText(page, e.url, e.source, fns);
       const acc = this.scripts.get(e.url) ?? {
-        sha: sha16(e.source ?? ""),
-        size: Buffer.byteLength(e.source ?? ""),
+        sha: sha16(source ?? ""),
+        size: Buffer.byteLength(source ?? ""),
         ran: [],
         fns: /* @__PURE__ */ new Set()
       };
-      if (!this.scripts.has(e.url) && e.source !== void 0)
-        await this.save(page, e.url, acc.sha, e.source);
+      if (!this.scripts.has(e.url) && source !== void 0)
+        await this.save(page, e.url, acc.sha, source);
       acc.ran = union(acc.ran, ranIntervals(fns));
       for (const f of e.functions) {
         const r = f.ranges[0];
@@ -351,7 +369,7 @@ var Recorder = class {
       if (map) writeOnce(join3(dir, `${sha}.map`), JSON.stringify(map));
       else writeOnce(join3(dir, `${sha}${mapFailSuffix}`), "the script's inline map can't be read");
     } else {
-      const map = await fetchMap(page, new URL(ref, url).href);
+      const map = await fetchText(page, new URL(ref, url).href, notAMapAnswer);
       if ("text" in map) writeOnce(join3(dir, `${sha}.map`), map.text);
       else writeOnce(join3(dir, `${sha}${mapFailSuffix}`), map.why);
     }
@@ -556,5 +574,6 @@ function withCoverage(base, opt) {
 export {
   mapFetchSeconds,
   mapRef,
+  scriptText,
   withCoverage
 };

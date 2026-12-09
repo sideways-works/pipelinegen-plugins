@@ -69,8 +69,29 @@ function notAMapAnswer(status: number, type: string, text: string): string | und
   return why ? `${what}: ${why}, not a source map` : undefined;
 }
 
+/**
+ * A script Chromium ran answers with the script, not a page, and holds every range it ran. A
+ * built chunk's name carries its content's hash, so the file served again is the one that ran.
+ */
+function notTheScript(fns: FunctionCoverage[]) {
+  let end = 0;
+  for (const f of fns) for (const r of f.ranges) end = Math.max(end, r.endOffset);
+  return (status: number, type: string, text: string): string | undefined => {
+    const what = `HTTP ${status}${type ? `, ${type}` : ""}`;
+    if (status < 200 || status > 299) return what;
+    if (/html/i.test(type)) return `${what}: an HTML page, not the script`;
+    if (text.length < end)
+      return `${what}: ${text.length} characters, shorter than the ${end} the browser ran`;
+    return undefined;
+  };
+}
+
 /** Through the page first (the test's own routing, the app's origin), else from the test process. */
-async function fetchMap(page: Page, url: string): Promise<{ text: string } | { why: string }> {
+async function fetchText(
+  page: Pick<Page, "evaluate">,
+  url: string,
+  refuse: (status: number, type: string, text: string) => string | undefined,
+): Promise<{ text: string } | { why: string }> {
   const why: string[] = [];
   try {
     const r = await page.evaluate(
@@ -90,7 +111,7 @@ async function fetchMap(page: Page, url: string): Promise<{ text: string } | { w
     );
     if ("error" in r) why.push(`in the page: ${r.error}`);
     else {
-      const no = notAMapAnswer(r.status, r.type, r.text);
+      const no = refuse(r.status, r.type, r.text);
       if (!no) return { text: r.text };
       why.push(`in the page: ${no}`);
     }
@@ -100,13 +121,28 @@ async function fetchMap(page: Page, url: string): Promise<{ text: string } | { w
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(mapFetchSeconds * 1000) });
     const text = r.ok ? await r.text() : "";
-    const no = notAMapAnswer(r.status, r.headers.get("content-type") ?? "", text);
+    const no = refuse(r.status, r.headers.get("content-type") ?? "", text);
     if (!no) return { text };
     why.push(`from the test process: ${no}`);
   } catch (e) {
     why.push(`from the test process: ${(e as Error).message}`);
   }
   return { why: `${url}: ${why.join("; ")}` };
+}
+
+/**
+ * The text of a script the browser ran. Chromium reads it only after the script starts, so a chunk
+ * loaded just before the coverage is taken can come without it: then it is fetched again.
+ */
+export async function scriptText(
+  page: Pick<Page, "evaluate">,
+  url: string,
+  source: string | undefined,
+  fns: FunctionCoverage[],
+): Promise<string | undefined> {
+  if (source) return source;
+  const got = await fetchText(page, url, notTheScript(fns));
+  return "text" in got ? got.text : source;
 }
 
 /** Batches and workers may write the same file. */
@@ -233,14 +269,17 @@ class Recorder {
     for (const e of entries) {
       if (!/^https?:/.test(e.url)) continue;
       const fns = e.functions as FunctionCoverage[];
+      const source = this.scripts.has(e.url)
+        ? e.source
+        : await scriptText(page, e.url, e.source, fns);
       const acc = this.scripts.get(e.url) ?? {
-        sha: sha16(e.source ?? ""),
-        size: Buffer.byteLength(e.source ?? ""),
+        sha: sha16(source ?? ""),
+        size: Buffer.byteLength(source ?? ""),
         ran: [],
         fns: new Set(),
       };
-      if (!this.scripts.has(e.url) && e.source !== undefined)
-        await this.save(page, e.url, acc.sha, e.source);
+      if (!this.scripts.has(e.url) && source !== undefined)
+        await this.save(page, e.url, acc.sha, source);
       acc.ran = union(acc.ran, ranIntervals(fns));
       for (const f of e.functions) {
         const r = f.ranges[0];
@@ -270,7 +309,7 @@ class Recorder {
       if (map) writeOnce(join(dir, `${sha}.map`), JSON.stringify(map));
       else writeOnce(join(dir, `${sha}${mapFailSuffix}`), "the script's inline map can't be read");
     } else {
-      const map = await fetchMap(page, new URL(ref, url).href);
+      const map = await fetchText(page, new URL(ref, url).href, notAMapAnswer);
       // Without its map, observe reads the build for this script.
       if ("text" in map) writeOnce(join(dir, `${sha}.map`), map.text);
       else writeOnce(join(dir, `${sha}${mapFailSuffix}`), map.why);
