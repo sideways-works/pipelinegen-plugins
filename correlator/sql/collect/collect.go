@@ -340,7 +340,8 @@ func note(cfg Config, dir, links string, from mark, now Clock) error {
 
 	began := time.Now()
 
-	if err := waitQuiet(cfg.Log, quiet, end); err != nil {
+	past, err := waitQuiet(cfg.Log, quiet, end)
+	if err != nil {
 		return err
 	}
 
@@ -358,7 +359,7 @@ func note(cfg Config, dir, links string, from mark, now Clock) error {
 	}
 
 	for _, f := range files {
-		sp, ok, err := spanOf(f, from)
+		sp, ok, err := spanOf(f, from, past)
 		if err != nil {
 			return err
 		}
@@ -389,7 +390,14 @@ func note(cfg Config, dir, links string, from mark, now Clock) error {
 	return writeJSON(filepath.Join(dir, WindowFile), w)
 }
 
-func spanOf(f string, from mark) (span, bool, error) {
+// spanOf is the range of f the window reads. The server writes a long line
+// in pieces, so the start, or the end of the newest file, may fall inside a
+// line: the start goes back to where that line begins, and the line is read
+// by its timestamp like any other. The end goes back to the last whole line
+// only once the log held a whole line stamped at or after the window's end
+// (past): every line of the window is then whole before it. A cut end
+// without that could still be the window's, and Read says it can't tell.
+func spanOf(f string, from mark, past bool) (span, bool, error) {
 	info, err := os.Stat(f)
 	if err != nil {
 		return span{}, false, fmt.Errorf("reading the log: %w", err)
@@ -412,14 +420,75 @@ func spanOf(f string, from mark) (span, bool, error) {
 		if sp.Offset > sp.Size || !same {
 			sp.Offset = 0
 		}
+
+		if sp.Offset, err = lineStart(f, sp.Offset); err != nil {
+			return span{}, false, err
+		}
 	case info.ModTime().Before(from.Time.Add(-mtimeSlack)):
 		return span{}, false, nil
+	}
+
+	if past {
+		if sp.Size, err = wholeLinesEnd(f, sp.Offset, sp.Size); err != nil {
+			return span{}, false, err
+		}
 	}
 
 	sp.Size -= sp.Offset
 	sp.At = sp.Offset
 
 	return sp, sp.Size > 0, nil
+}
+
+// lineStart is where the line that holds the byte before offset begins.
+func lineStart(name string, offset int64) (int64, error) {
+	at, err := lastNewline(name, 0, offset)
+
+	return at + 1, err
+}
+
+// wholeLinesEnd is where the last whole line between from and end ends, or
+// from when none does.
+func wholeLinesEnd(name string, from, end int64) (int64, error) {
+	at, err := lastNewline(name, from, end)
+	if at < from {
+		return from, err
+	}
+
+	return at + 1, err
+}
+
+// lastNewline is the offset of the last newline in [from, end) of the file,
+// or from-1 when there is none.
+func lastNewline(name string, from, end int64) (int64, error) {
+	if end <= from {
+		return from - 1, nil
+	}
+
+	f, err := os.Open(name) //nolint:gosec // the log the repository names in its config
+	if err != nil {
+		return 0, fmt.Errorf("reading the log: %w", err)
+	}
+
+	defer f.Close() //nolint:errcheck // read only
+
+	buf := make([]byte, min(end-from, tailLen))
+
+	for end > from {
+		n := min(end-from, int64(len(buf)))
+
+		if _, err := f.ReadAt(buf[:n], end-n); err != nil {
+			return 0, fmt.Errorf("reading the log: %w", err)
+		}
+
+		if i := bytes.LastIndexByte(buf[:n], '\n'); i >= 0 {
+			return end - n + int64(i), nil
+		}
+
+		end -= n
+	}
+
+	return from - 1, nil
 }
 
 // keep makes the span's bytes part of the recording, since the observing step
@@ -582,30 +651,30 @@ func sameHead(name string, from mark) (bool, error) {
 // stamped after the slice ended is written after every line of the slice,
 // so a log other slices keep writing holds the window's end within
 // milliseconds, while a log nobody writes goes quiet.
-func waitQuiet(log string, quiet time.Duration, end time.Time) error {
+func waitQuiet(log string, quiet time.Duration, end time.Time) (bool, error) {
 	deadline := time.Now().Add(20 * quiet)
 
 	last, err := logSize(log)
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	stable := time.Now()
 
 	for {
 		if past, err := holdsEnd(log, end); err != nil || past {
-			return err
+			return past, err
 		}
 
 		if !time.Now().Before(deadline) {
-			return nil
+			return false, nil
 		}
 
 		time.Sleep(quiet / 5)
 
 		size, err := logSize(log)
 		if err != nil {
-			return err
+			return false, err
 		}
 
 		if size != last {
@@ -615,7 +684,7 @@ func waitQuiet(log string, quiet time.Duration, end time.Time) error {
 		}
 
 		if time.Since(stable) >= quiet {
-			return nil
+			return false, nil
 		}
 	}
 }

@@ -33,7 +33,10 @@ func logLines(t *testing.T) []string {
 		t.Fatal(err)
 	}
 
-	return strings.SplitAfter(strings.TrimSuffix(string(b), "\n"), "\n")
+	lines := strings.SplitAfter(strings.TrimSuffix(string(b), "\n"), "\n")
+	lines[len(lines)-1] += "\n"
+
+	return lines
 }
 
 func appendLog(t *testing.T, name string, lines []string) {
@@ -848,5 +851,64 @@ func TestASlowEndSaysWhereItsTimeWent(t *testing.T) {
 
 	if !strings.Contains(said.String(), "waiting for the log to hold the window's end") {
 		t.Errorf("said %q", said.String())
+	}
+}
+
+// The server writes a long line in pieces, so slice-start can find the log
+// ending inside a line; that line is read whole, by its own timestamp.
+func TestAStartInsideALineReadsTheLineWhole(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "server.json")
+	cut := logLine("01.200", "statement: SELECT 'begun at the start'")
+	appendLog(t, log, []string{logLine("00.500", "statement: SELECT 'before'"), cut[:len(cut)/2]})
+
+	cfg := Config{Log: log, Quiet: Duration(time.Minute)}
+	dir := t.TempDir()
+
+	if err := Start(cfg, dir, at("01.000")); err != nil {
+		t.Fatal(err)
+	}
+
+	appendLog(t, log, []string{
+		cut[len(cut)/2:],
+		logLine("01.500", "statement: SELECT 'during'"),
+		logLine("02.500", "statement: SELECT 'another slice'"),
+	})
+
+	if err := End(cfg, dir, "s", at("02.000")); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"SELECT 'begun at the start'", "SELECT 'during'"}
+	if got := own(t, cfg, dir); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A log that already holds a whole line past the window's end may go on in
+// a line the server is still writing: the window ends before it.
+func TestAnEndInsideALineAfterTheWindowsEndIsLeftOut(t *testing.T) {
+	log := filepath.Join(t.TempDir(), "server.json")
+	appendLog(t, log, nil)
+
+	cfg := Config{Log: log, Quiet: Duration(time.Minute)}
+	dir := t.TempDir()
+
+	if err := Start(cfg, dir, at("01.000")); err != nil {
+		t.Fatal(err)
+	}
+
+	cut := logLine("02.600", "statement: SELECT 'not yet whole'")
+	appendLog(t, log, []string{
+		logLine("01.500", "statement: SELECT 'during'"),
+		logLine("02.500", "statement: SELECT 'another slice'"),
+		cut[:len(cut)/2],
+	})
+
+	if err := End(cfg, dir, "s", at("02.000")); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := own(t, cfg, dir); !reflect.DeepEqual(got, []string{"SELECT 'during'"}) {
+		t.Errorf("got %q", got)
 	}
 }
