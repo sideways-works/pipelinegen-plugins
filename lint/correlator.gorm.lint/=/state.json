@@ -1,0 +1,10 @@
+{
+  "label": "//correlator/gorm:lint",
+  "state": "passed",
+  "updated": "2026-12-09T02:53:53.767546342Z",
+  "seconds": 53.002818773,
+  "cpu_seconds": 159.23165600000002,
+  "cpu_wall": 53.012856727,
+  "cpu_stall": 6.477557,
+  "peak_mb": 1606
+}

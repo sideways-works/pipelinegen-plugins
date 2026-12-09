@@ -1,0 +1,10 @@
+{
+  "label": "//templates/sbom:lint",
+  "state": "passed",
+  "updated": "2026-12-09T02:53:53.767975205Z",
+  "seconds": 4.5775728220000005,
+  "cpu_seconds": 14.428613000000013,
+  "cpu_wall": 4.620027376,
+  "cpu_stall": 0.4028469999999995,
+  "peak_mb": 2443
+}
