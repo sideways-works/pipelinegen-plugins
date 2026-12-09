@@ -1,0 +1,10 @@
+{
+  "label": "//correlator/react:lint",
+  "state": "passed",
+  "updated": "2026-12-09T05:25:07.612733691Z",
+  "seconds": 10.39082992,
+  "cpu_seconds": 22.152509,
+  "cpu_wall": 10.399543007,
+  "cpu_stall": 0.5192709999999999,
+  "peak_mb": 1005
+}
