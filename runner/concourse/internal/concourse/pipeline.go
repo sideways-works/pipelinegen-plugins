@@ -133,7 +133,11 @@ func GenerateAll(spec plugin.Spec, pkgs Packages, root string, config map[string
 	}
 
 	checks := g.place.tags(forChecks, "", "")
-	types := []any{withTags(g.pullRequestsType(), checks)}
+
+	types := []any{}
+	if g.ci.PullRequestsBase == "" {
+		types = append(types, withTags(g.pullRequestsType(), checks))
+	}
 
 	resources := append(g.resources(), g.imageResources()...)
 	for _, r := range resources {
@@ -204,7 +208,19 @@ func (g *gen) pullRequestsType() M {
 		src = maps.Clone(g.ci.PullRequests)
 	}
 
-	return M{"name": "github-pr", "type": "registry-image", "source": src}
+	return M{"name": pullRequestsTypeName, "type": "registry-image", "source": src}
+}
+
+const pullRequestsTypeName = "github-pr"
+
+// prType is the type of the pull request resources: the workers' base type the settings name, else the
+// pipeline's own.
+func (g *gen) prType() string {
+	if g.ci.PullRequestsBase != "" {
+		return g.ci.PullRequestsBase
+	}
+
+	return pullRequestsTypeName
 }
 
 func (g *gen) token() string { return "((" + g.spec.GitHub.TokenVar + "))" }
@@ -342,7 +358,7 @@ func (g *gen) pullRequests(run string, pr plugin.SpecTrigger) M {
 		src["labels"] = pr.Labels
 	}
 
-	return M{"name": triggerResource(run), "type": "github-pr", "source": src, "check_every": "1m"}
+	return M{"name": triggerResource(run), "type": g.prType(), "source": src, "check_every": "1m"}
 }
 
 // planned is a pull request run's hand-off, never checked: the pull request
@@ -363,7 +379,7 @@ func (g *gen) planned(run string, pr plugin.SpecTrigger) M {
 		"labels":       []string{own + ", never a label"},
 	}
 
-	return M{"name": plannedResource(run), "type": "github-pr", "source": src, "check_every": "never"}
+	return M{"name": plannedResource(run), "type": g.prType(), "source": src, "check_every": "never"}
 }
 
 // byForge runs have no pull request resource or planning job: the

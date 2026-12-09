@@ -2,6 +2,7 @@ package concourse
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -27,12 +28,18 @@ type settings struct {
 	} `json:"planner"`
 	Include      string         `json:"include"`
 	PullRequests map[string]any `json:"pull_requests"`
-	SelfSet      bool           `json:"self_set"`
+	// PullRequestsBase names a base resource type the workers carry for pull requests: the pipeline
+	// then declares no type of its own, and no image is fetched for one.
+	PullRequestsBase string `json:"pull_requests_base"`
+	SelfSet          bool   `json:"self_set"`
 	// SerialGroups says which groups are one per run.
 	SerialGroups map[string]struct {
 		PerRun bool `json:"per_run"`
 	} `json:"serial_groups"`
 }
+
+// ErrSettings is a ci settings block the runner can't follow.
+var ErrSettings = errors.New("ci settings")
 
 func readSettings(ci map[string]any) (settings, error) {
 	var s settings
@@ -48,6 +55,10 @@ func readSettings(ci map[string]any) (settings, error) {
 
 	if s.Team == "" {
 		s.Team = "main"
+	}
+
+	if s.PullRequestsBase != "" && len(s.PullRequests) > 0 {
+		return s, fmt.Errorf("%w: pull_requests_base %q and pull_requests both name the pull request type: set one", ErrSettings, s.PullRequestsBase)
 	}
 
 	return s, nil

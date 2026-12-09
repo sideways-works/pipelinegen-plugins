@@ -77,6 +77,7 @@ lists every key; these are the ones the runner uses:
 | `planner.prepare_image` | none | a `registry-image` resource of the include file that the planning task runs in; see [Images](#images) |
 | `include` | none | a pipeline file of the repository's own, merged in |
 | `pull_requests` | `cfcommunity/github-pr-resource` 0.26.0 | the image of the pull request resource type |
+| `pull_requests_base` | none | a base resource type the workers carry for pull requests (a directory under the worker's resource types, with its `resource_metadata.json`): the pipeline then declares no pull request type, and no image is fetched for one. Concourse pins a declared type's image by tag only, so a base type is how its code stays exactly what the workers hold. Set it or `pull_requests`, not both |
 | `self_set` | false | lets the `pipeline` job set the pipeline itself; see [Secrets](#secrets) |
 | `serial_groups.<group>.per_run` | false | gives each run its own serial group `<group>-<run>` |
 

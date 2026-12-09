@@ -6,6 +6,12 @@ Every release of concourse-runner, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-09
+
+### Added
+
+- `pull_requests_base` names a base resource type the workers carry for pull requests: the pipeline then declares no pull request type of its own, and its pull request resources take the base type. Concourse pins a declared type's image by tag only, so a base type is how the code that runs with the repository's token stays exactly what the workers hold. Setting it and `pull_requests` together is refused
+
 ## [0.12.3] - 2026-12-04
 
 ### Added
