@@ -6,6 +6,8 @@ Every release of github-forge, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-09
+
 ### Fixed
 
 - GitHub refuses a status whose description is over 140 characters, so such a description is shortened before it is posted. It counts characters, not bytes, cuts after a whole word where one ends near the limit and never inside a character, and ends with an ellipsis
