@@ -1,0 +1,10 @@
+{
+  "label": "//correlator/sql:lint",
+  "state": "passed",
+  "updated": "2026-12-09T02:53:53.767707283Z",
+  "seconds": 5.405440117,
+  "cpu_seconds": 27.940844,
+  "cpu_wall": 5.427413012,
+  "cpu_stall": 0.8165239999999994,
+  "peak_mb": 1542
+}
