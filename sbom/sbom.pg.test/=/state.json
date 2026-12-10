@@ -1,0 +1,10 @@
+{
+  "label": "//sbom/pg:test",
+  "state": "passed",
+  "updated": "2026-12-10T02:05:16.610063071Z",
+  "seconds": 11.536470766,
+  "cpu_seconds": 60.133742,
+  "cpu_wall": 11.541916143,
+  "cpu_stall": 1.5585740000000001,
+  "peak_mb": 1308
+}
