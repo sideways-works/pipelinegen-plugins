@@ -1,0 +1,10 @@
+{
+  "label": "//correlator/locale:test",
+  "state": "passed",
+  "updated": "2026-12-10T02:30:57.468337149Z",
+  "seconds": 53.876244697,
+  "cpu_seconds": 118.080105,
+  "cpu_wall": 53.901814171,
+  "cpu_stall": 5.541127,
+  "peak_mb": 1388
+}
