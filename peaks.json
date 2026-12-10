@@ -1,0 +1,2541 @@
+{
+  "slices": {
+    "batches main correlator": [
+      {
+        "mb": 84,
+        "commit": "1bed6ba519c0",
+        "seconds": 3.668926376
+      },
+      {
+        "mb": 49,
+        "commit": "60b9e90b9a15",
+        "cores": 0.10631332392661236,
+        "seconds": 5.119659323
+      },
+      {
+        "mb": 88,
+        "commit": "cc29f5797176",
+        "seconds": 3.996290985
+      },
+      {
+        "mb": 50,
+        "commit": "786d223751f8",
+        "seconds": 3.963270273
+      }
+    ],
+    "batches main forge": [
+      {
+        "mb": 61,
+        "commit": "cf953a7e9b3c",
+        "seconds": 4.23109169
+      },
+      {
+        "mb": 63,
+        "commit": "d1a92da8985c",
+        "seconds": 4.0854775740000004
+      },
+      {
+        "mb": 48,
+        "commit": "89ce3981e88e",
+        "seconds": 4.712687972
+      },
+      {
+        "mb": 100,
+        "commit": "36aca1ce093a",
+        "seconds": 4.122128998
+      },
+      {
+        "mb": 52,
+        "commit": "0bd274612d24",
+        "seconds": 4.230179816
+      },
+      {
+        "mb": 54,
+        "commit": "de34b011b1d4",
+        "seconds": 3.851334411
+      }
+    ],
+    "batches main lint": [
+      {
+        "mb": 78,
+        "commit": "cf953a7e9b3c",
+        "seconds": 4.279449146
+      },
+      {
+        "mb": 52,
+        "commit": "d1a92da8985c",
+        "seconds": 4.083799433
+      },
+      {
+        "mb": 52,
+        "commit": "0f7d129faa17",
+        "seconds": 4.240455959
+      },
+      {
+        "mb": 48,
+        "commit": "e69be3da534e",
+        "seconds": 4.000724159
+      },
+      {
+        "mb": 62,
+        "commit": "f2351ccbfed1",
+        "seconds": 4.324476082
+      },
+      {
+        "mb": 56,
+        "commit": "42ceb5822a2d",
+        "seconds": 4.165078589
+      },
+      {
+        "mb": 74,
+        "commit": "36aca1ce093a",
+        "seconds": 4.264224774
+      },
+      {
+        "mb": 55,
+        "commit": "de34b011b1d4",
+        "seconds": 4.283974921
+      },
+      {
+        "mb": 57,
+        "commit": "8d9aba97dc4c",
+        "seconds": 4.489138192
+      },
+      {
+        "mb": 58,
+        "commit": "786d223751f8",
+        "seconds": 3.916123404
+      }
+    ],
+    "batches main runner": [
+      {
+        "mb": 48,
+        "commit": "5e702918ae83",
+        "seconds": 4.065463227
+      },
+      {
+        "mb": 73,
+        "commit": "d473402cf48d",
+        "seconds": 4.075080294
+      },
+      {
+        "mb": 50,
+        "commit": "612987af7dc4",
+        "cores": 0.08801085692925514,
+        "seconds": 5.445521345
+      },
+      {
+        "mb": 48,
+        "commit": "d1a92da8985c",
+        "seconds": 4.05206267
+      },
+      {
+        "mb": 47,
+        "commit": "0f7d129faa17",
+        "seconds": 4.214705444
+      },
+      {
+        "mb": 48,
+        "commit": "b7f2cec8755e",
+        "seconds": 3.934183471
+      },
+      {
+        "mb": 56,
+        "commit": "e69be3da534e",
+        "seconds": 4.911402005
+      },
+      {
+        "mb": 62,
+        "commit": "f2351ccbfed1",
+        "seconds": 4.068804804
+      },
+      {
+        "mb": 51,
+        "commit": "42ceb5822a2d",
+        "seconds": 4.163242516
+      },
+      {
+        "mb": 49,
+        "commit": "786d223751f8",
+        "seconds": 3.774597952
+      }
+    ],
+    "batches main tools": [
+      {
+        "mb": 73,
+        "commit": "6038f0c525b2",
+        "seconds": 4.006639698
+      }
+    ],
+    "batches nightly correlator": [
+      {
+        "mb": 48,
+        "commit": "89ce3981e88e",
+        "seconds": 4.025518524
+      },
+      {
+        "mb": 69,
+        "commit": "de34b011b1d4",
+        "seconds": 4.035285219
+      }
+    ],
+    "batches nightly driver": [
+      {
+        "mb": 73,
+        "commit": "0f7d129faa17",
+        "seconds": 3.624376664
+      },
+      {
+        "mb": 67,
+        "commit": "cc29f5797176",
+        "seconds": 3.416084255
+      },
+      {
+        "mb": 74,
+        "commit": "de34b011b1d4",
+        "seconds": 4.541424757
+      },
+      {
+        "mb": 76,
+        "commit": "786d223751f8",
+        "seconds": 3.619409751
+      }
+    ],
+    "batches nightly forge": [
+      {
+        "mb": 72,
+        "commit": "1bed6ba519c0",
+        "seconds": 3.487316239
+      },
+      {
+        "mb": 73,
+        "commit": "334a034cd109",
+        "seconds": 3.601474038
+      },
+      {
+        "mb": 54,
+        "commit": "0f7d129faa17",
+        "seconds": 3.5255466650000002
+      },
+      {
+        "mb": 58,
+        "commit": "89ce3981e88e",
+        "seconds": 4.095619452
+      },
+      {
+        "mb": 67,
+        "commit": "cc29f5797176",
+        "seconds": 3.490404102
+      }
+    ],
+    "batches nightly lint": [
+      {
+        "mb": 52,
+        "commit": "89ce3981e88e",
+        "seconds": 3.916304171
+      },
+      {
+        "mb": 68,
+        "commit": "de34b011b1d4",
+        "seconds": 3.932854562
+      },
+      {
+        "mb": 65,
+        "commit": "786d223751f8",
+        "seconds": 3.684931477
+      }
+    ],
+    "batches nightly runner": [
+      {
+        "mb": 71,
+        "commit": "1bed6ba519c0",
+        "seconds": 1.961410693
+      },
+      {
+        "mb": 75,
+        "commit": "334a034cd109",
+        "seconds": 3.647877033
+      },
+      {
+        "mb": 48,
+        "commit": "89ce3981e88e",
+        "seconds": 4.027181433
+      },
+      {
+        "mb": 103,
+        "commit": "42ceb5822a2d",
+        "seconds": 3.543459112
+      },
+      {
+        "mb": 104,
+        "commit": "cc29f5797176",
+        "seconds": 3.529086922
+      }
+    ],
+    "batches nightly sbom": [
+      {
+        "mb": 70,
+        "commit": "1bed6ba519c0",
+        "seconds": 3.526161799
+      },
+      {
+        "mb": 95,
+        "commit": "334a034cd109",
+        "seconds": 3.698943655
+      },
+      {
+        "mb": 57,
+        "commit": "0f7d129faa17",
+        "seconds": 3.72623574
+      },
+      {
+        "mb": 48,
+        "commit": "89ce3981e88e",
+        "seconds": 4.335662296
+      },
+      {
+        "mb": 106,
+        "commit": "42ceb5822a2d",
+        "seconds": 3.237699152
+      },
+      {
+        "mb": 77,
+        "commit": "de34b011b1d4",
+        "seconds": 4.27238876
+      },
+      {
+        "mb": 76,
+        "commit": "786d223751f8",
+        "seconds": 3.753418667
+      }
+    ],
+    "batches nightly store": [
+      {
+        "mb": 72,
+        "commit": "1bed6ba519c0",
+        "seconds": 3.579675088
+      },
+      {
+        "mb": 48,
+        "commit": "89ce3981e88e",
+        "seconds": 3.948658864
+      },
+      {
+        "mb": 66,
+        "commit": "42ceb5822a2d",
+        "seconds": 3.5237817209999998
+      },
+      {
+        "mb": 71,
+        "commit": "cc29f5797176",
+        "seconds": 3.6897189150000003
+      },
+      {
+        "mb": 72,
+        "commit": "de34b011b1d4",
+        "seconds": 3.9727042900000002
+      },
+      {
+        "mb": 76,
+        "commit": "786d223751f8",
+        "seconds": 3.42116318
+      }
+    ],
+    "batches nightly templates": [
+      {
+        "mb": 48,
+        "commit": "89ce3981e88e",
+        "seconds": 4.023002034
+      },
+      {
+        "mb": 99,
+        "commit": "de34b011b1d4",
+        "seconds": 3.999036162
+      },
+      {
+        "mb": 66,
+        "commit": "786d223751f8",
+        "seconds": 3.550932884
+      }
+    ],
+    "batches nightly tools": [
+      {
+        "mb": 72,
+        "commit": "1bed6ba519c0",
+        "seconds": 3.4710853569999998
+      },
+      {
+        "mb": 53,
+        "commit": "89ce3981e88e",
+        "seconds": 4.2695946750000004
+      },
+      {
+        "mb": 104,
+        "commit": "42ceb5822a2d",
+        "seconds": 3.407705535
+      },
+      {
+        "mb": 67,
+        "commit": "cc29f5797176",
+        "seconds": 3.676699048
+      },
+      {
+        "mb": 81,
+        "commit": "de34b011b1d4",
+        "seconds": 4.489372528
+      },
+      {
+        "mb": 65,
+        "commit": "786d223751f8",
+        "seconds": 3.918251181
+      }
+    ],
+    "plan main": [
+      {
+        "mb": 992,
+        "commit": "89ce3981e88e",
+        "cores": 0.887598229754703,
+        "seconds": 37.170744481
+      },
+      {
+        "mb": 898,
+        "commit": "f2351ccbfed1",
+        "cores": 0.7254499332911448,
+        "seconds": 48.673188017
+      },
+      {
+        "mb": 1110,
+        "commit": "42ceb5822a2d",
+        "cores": 0.8807439047375628,
+        "seconds": 41.253489016
+      },
+      {
+        "mb": 1057,
+        "commit": "cc29f5797176",
+        "cores": 0.8330944471331027,
+        "seconds": 62.85956794
+      },
+      {
+        "mb": 1097,
+        "commit": "36aca1ce093a",
+        "cores": 0.682972794366277,
+        "seconds": 70.700589245
+      },
+      {
+        "mb": 1023,
+        "commit": "0bd274612d24",
+        "cores": 0.7974717023036685,
+        "seconds": 45.066577154
+      },
+      {
+        "mb": 1018,
+        "commit": "de34b011b1d4",
+        "cores": 0.881068751705277,
+        "seconds": 39.311187615
+      },
+      {
+        "mb": 935,
+        "commit": "8d9aba97dc4c",
+        "cores": 0.5852769210069668,
+        "seconds": 69.548934084
+      },
+      {
+        "mb": 972,
+        "commit": "9d9a21ebbc4a",
+        "cores": 0.9705700016798561,
+        "seconds": 34.664669155
+      },
+      {
+        "mb": 1022,
+        "commit": "786d223751f8",
+        "cores": 0.5253654251573816,
+        "seconds": 76.401978657
+      }
+    ],
+    "plan nightly": [
+      {
+        "mb": 430,
+        "commit": "1bed6ba519c0",
+        "cores": 0.5620239196089656,
+        "seconds": 28.379678237
+      },
+      {
+        "mb": 429,
+        "commit": "334a034cd109",
+        "cores": 0.5300500384681583,
+        "seconds": 24.836990934
+      },
+      {
+        "mb": 440,
+        "commit": "0f7d129faa17",
+        "cores": 0.5272073667599884,
+        "seconds": 25.283652772
+      },
+      {
+        "mb": 418,
+        "commit": "89ce3981e88e",
+        "cores": 0.47469122935516883,
+        "seconds": 30.515946165
+      },
+      {
+        "mb": 467,
+        "commit": "42ceb5822a2d",
+        "cores": 0.5104696759849154,
+        "seconds": 34.037775048
+      },
+      {
+        "mb": 437,
+        "commit": "cc29f5797176",
+        "cores": 0.5322930746245064,
+        "seconds": 28.670187022
+      },
+      {
+        "mb": 455,
+        "commit": "de34b011b1d4",
+        "cores": 0.5621792441671548,
+        "seconds": 24.230117247
+      },
+      {
+        "mb": 479,
+        "commit": "786d223751f8",
+        "cores": 0.2892291056970415,
+        "seconds": 54.046853142
+      }
+    ],
+    "report batch-end main correlator": [
+      {
+        "mb": 78,
+        "commit": "1bed6ba519c0",
+        "cores": 0.09137725030185649,
+        "seconds": 6.971002059
+      },
+      {
+        "mb": 63,
+        "commit": "5c126223039f",
+        "cores": 0.13841818328291766,
+        "seconds": 5.380976562
+      },
+      {
+        "mb": 31,
+        "commit": "60b9e90b9a15",
+        "cores": 0.11833119714897283,
+        "seconds": 8.993629961
+      },
+      {
+        "mb": 64,
+        "commit": "cc29f5797176",
+        "cores": 0.11810528575440646,
+        "seconds": 5.741072431
+      },
+      {
+        "mb": 78,
+        "commit": "8d9aba97dc4c",
+        "cores": 0.08831999740944396,
+        "seconds": 5.190545895
+      },
+      {
+        "mb": 33,
+        "commit": "9d9a21ebbc4a",
+        "cores": 0.07409408584838313,
+        "seconds": 14.192144865
+      },
+      {
+        "mb": 49,
+        "commit": "786d223751f8",
+        "cores": 0.13627104622340172,
+        "seconds": 6.271559687
+      }
+    ],
+    "report batch-end main forge": [
+      {
+        "mb": 95,
+        "commit": "cf953a7e9b3c",
+        "cores": 0.10673693054439523,
+        "seconds": 6.720204491
+      },
+      {
+        "mb": 31,
+        "commit": "d1a92da8985c",
+        "cores": 0.06239400711387404,
+        "seconds": 14.241127331
+      },
+      {
+        "mb": 66,
+        "commit": "89ce3981e88e",
+        "cores": 0.1612070791255343,
+        "seconds": 6.000766252
+      },
+      {
+        "mb": 63,
+        "commit": "36aca1ce093a",
+        "cores": 0.11578462042967093,
+        "seconds": 5.944787809
+      },
+      {
+        "mb": 55,
+        "commit": "0bd274612d24",
+        "cores": 0.08738576069952159,
+        "seconds": 5.781742883
+      },
+      {
+        "mb": 33,
+        "commit": "de34b011b1d4",
+        "cores": 0.14971725466369964,
+        "seconds": 6.104232956
+      }
+    ],
+    "report batch-end main lint": [
+      {
+        "mb": 32,
+        "commit": "89ce3981e88e",
+        "cores": 0.0655575969286005,
+        "seconds": 6.092322152
+      },
+      {
+        "mb": 46,
+        "commit": "f2351ccbfed1",
+        "cores": 0.08793771920912333,
+        "seconds": 5.392020674
+      },
+      {
+        "mb": 42,
+        "commit": "42ceb5822a2d",
+        "cores": 0.13361247563161888,
+        "seconds": 6.011863759
+      },
+      {
+        "mb": 68,
+        "commit": "cc29f5797176",
+        "cores": 0.07468946900510201,
+        "seconds": 5.609545838
+      },
+      {
+        "mb": 69,
+        "commit": "36aca1ce093a",
+        "cores": 0.12101490217445472,
+        "seconds": 5.611052753
+      },
+      {
+        "mb": 59,
+        "commit": "0bd274612d24",
+        "cores": 0.09760183785537764,
+        "seconds": 6.761501776
+      },
+      {
+        "mb": 35,
+        "commit": "de34b011b1d4",
+        "cores": 0.14860829271071227,
+        "seconds": 5.392155346
+      },
+      {
+        "mb": 35,
+        "commit": "8d9aba97dc4c",
+        "cores": 0.08168816591620368,
+        "seconds": 5.664235386
+      },
+      {
+        "mb": 31,
+        "commit": "9d9a21ebbc4a",
+        "cores": 0.0908696177263969,
+        "seconds": 5.503577681
+      },
+      {
+        "mb": 31,
+        "commit": "786d223751f8",
+        "cores": 0.0848391197817507,
+        "seconds": 5.037322418
+      }
+    ],
+    "report batch-end main runner": [
+      {
+        "mb": 31,
+        "commit": "d473402cf48d",
+        "cores": 0.16963480813789297,
+        "seconds": 5.726601814
+      },
+      {
+        "mb": 54,
+        "commit": "a5c215faaa18",
+        "cores": 0.10838571094344362,
+        "seconds": 5.447904478
+      },
+      {
+        "mb": 34,
+        "commit": "612987af7dc4",
+        "cores": 0.07857868452864682,
+        "seconds": 7.85830157
+      },
+      {
+        "mb": 53,
+        "commit": "d1a92da8985c",
+        "cores": 0.0900379077108999,
+        "seconds": 6.285130501
+      },
+      {
+        "mb": 31,
+        "commit": "0f7d129faa17",
+        "cores": 0.043800603013988526,
+        "seconds": 11.512946519
+      },
+      {
+        "mb": 32,
+        "commit": "b7f2cec8755e",
+        "cores": 0.0519745056760807,
+        "seconds": 11.514260544
+      },
+      {
+        "mb": 52,
+        "commit": "e69be3da534e",
+        "cores": 0.06056439216877117,
+        "seconds": 13.238042541
+      },
+      {
+        "mb": 31,
+        "commit": "f2351ccbfed1",
+        "cores": 0.10875715182561224,
+        "seconds": 6.127744142
+      },
+      {
+        "mb": 31,
+        "commit": "42ceb5822a2d",
+        "cores": 0.09411367437014537,
+        "seconds": 5.511324507
+      },
+      {
+        "mb": 63,
+        "commit": "786d223751f8",
+        "cores": 0.07780754574638024,
+        "seconds": 5.697429417
+      }
+    ],
+    "report batch-end main tools": [
+      {
+        "mb": 114,
+        "commit": "6038f0c525b2",
+        "cores": 0.06371344233744665,
+        "seconds": 11.80595448
+      }
+    ],
+    "report batch-end nightly correlator": [
+      {
+        "mb": 106,
+        "commit": "1bed6ba519c0",
+        "cores": 0.0844799388848065,
+        "seconds": 5.861947896
+      },
+      {
+        "mb": 66,
+        "commit": "334a034cd109",
+        "cores": 0.09118009959638348,
+        "seconds": 5.495278051
+      },
+      {
+        "mb": 33,
+        "commit": "0f7d129faa17",
+        "cores": 0.16357837049801716,
+        "seconds": 7.409280312
+      },
+      {
+        "mb": 32,
+        "commit": "89ce3981e88e",
+        "cores": 0.15928561826393026,
+        "seconds": 5.547669712
+      },
+      {
+        "mb": 72,
+        "commit": "42ceb5822a2d",
+        "cores": 0.13233310473396598,
+        "seconds": 6.818127647
+      },
+      {
+        "mb": 61,
+        "commit": "cc29f5797176",
+        "cores": 0.09601387375519078,
+        "seconds": 5.016691663
+      },
+      {
+        "mb": 63,
+        "commit": "de34b011b1d4",
+        "cores": 0.12224816195362843,
+        "seconds": 5.580844645
+      },
+      {
+        "mb": 65,
+        "commit": "786d223751f8",
+        "cores": 0.13277537580646073,
+        "seconds": 5.387633028
+      }
+    ],
+    "report batch-end nightly driver": [
+      {
+        "mb": 109,
+        "commit": "1bed6ba519c0",
+        "seconds": 4.732262616
+      },
+      {
+        "mb": 63,
+        "commit": "334a034cd109",
+        "cores": 0.1220319014658723,
+        "seconds": 6.100576907
+      },
+      {
+        "mb": 30,
+        "commit": "0f7d129faa17",
+        "cores": 0.16526427261325857,
+        "seconds": 5.693238987
+      },
+      {
+        "mb": 30,
+        "commit": "89ce3981e88e",
+        "cores": 0.1843699867588265,
+        "seconds": 6.186245495
+      },
+      {
+        "mb": 31,
+        "commit": "42ceb5822a2d",
+        "cores": 0.12083989859033471,
+        "seconds": 5.25490345
+      },
+      {
+        "mb": 64,
+        "commit": "cc29f5797176",
+        "cores": 0.11845118452789594,
+        "seconds": 5.189825686
+      },
+      {
+        "mb": 71,
+        "commit": "de34b011b1d4",
+        "cores": 0.10438082413940614,
+        "seconds": 5.198244069
+      },
+      {
+        "mb": 67,
+        "commit": "786d223751f8",
+        "cores": 0.10111432840867475,
+        "seconds": 5.515608013
+      }
+    ],
+    "report batch-end nightly forge": [
+      {
+        "mb": 117,
+        "commit": "1bed6ba519c0",
+        "cores": 0.09097180851714057,
+        "seconds": 6.341316166
+      },
+      {
+        "mb": 65,
+        "commit": "334a034cd109",
+        "cores": 0.08520685001660674,
+        "seconds": 6.82000332
+      },
+      {
+        "mb": 48,
+        "commit": "0f7d129faa17",
+        "cores": 0.07521424399883271,
+        "seconds": 11.680447124
+      },
+      {
+        "mb": 31,
+        "commit": "89ce3981e88e",
+        "cores": 0.08995122422600342,
+        "seconds": 6.618231215
+      },
+      {
+        "mb": 70,
+        "commit": "42ceb5822a2d",
+        "cores": 0.09798297426058608,
+        "seconds": 5.215273407
+      },
+      {
+        "mb": 67,
+        "commit": "cc29f5797176",
+        "cores": 0.144604851034523,
+        "seconds": 5.399590639
+      },
+      {
+        "mb": 66,
+        "commit": "de34b011b1d4",
+        "cores": 0.10230425779103447,
+        "seconds": 5.502840372
+      },
+      {
+        "mb": 76,
+        "commit": "786d223751f8",
+        "cores": 0.0730687326120704,
+        "seconds": 7.558691389
+      }
+    ],
+    "report batch-end nightly lint": [
+      {
+        "mb": 114,
+        "commit": "1bed6ba519c0",
+        "cores": 0.053111891123372446,
+        "seconds": 11.233604893
+      },
+      {
+        "mb": 61,
+        "commit": "334a034cd109",
+        "cores": 0.17310151250138614,
+        "seconds": 6.031148919
+      },
+      {
+        "mb": 31,
+        "commit": "0f7d129faa17",
+        "cores": 0.15476845272438886,
+        "seconds": 6.147544821
+      },
+      {
+        "mb": 31,
+        "commit": "89ce3981e88e",
+        "cores": 0.14758217804685694,
+        "seconds": 5.996218593
+      },
+      {
+        "mb": 32,
+        "commit": "42ceb5822a2d",
+        "cores": 0.1216272784863328,
+        "seconds": 6.002551476
+      },
+      {
+        "mb": 63,
+        "commit": "cc29f5797176",
+        "cores": 0.13247304216990027,
+        "seconds": 5.838954004
+      },
+      {
+        "mb": 76,
+        "commit": "de34b011b1d4",
+        "cores": 0.0839671623851562,
+        "seconds": 5.346780661
+      },
+      {
+        "mb": 64,
+        "commit": "786d223751f8",
+        "cores": 0.11669102446803668,
+        "seconds": 7.03023222
+      }
+    ],
+    "report batch-end nightly runner": [
+      {
+        "mb": 63,
+        "commit": "1bed6ba519c0",
+        "cores": 0.04539309486632223,
+        "seconds": 11.180775435
+      },
+      {
+        "mb": 81,
+        "commit": "334a034cd109",
+        "cores": 0.07897727531170762,
+        "seconds": 6.3683255469999995
+      },
+      {
+        "mb": 111,
+        "commit": "0f7d129faa17",
+        "cores": 0.14304428812850578,
+        "seconds": 6.062213398
+      },
+      {
+        "mb": 31,
+        "commit": "89ce3981e88e",
+        "cores": 0.1093134824091853,
+        "seconds": 5.214498591
+      },
+      {
+        "mb": 28,
+        "commit": "42ceb5822a2d",
+        "cores": 0.03314160595232433,
+        "seconds": 11.228906666
+      },
+      {
+        "mb": 86,
+        "commit": "cc29f5797176",
+        "cores": 0.12496044442472402,
+        "seconds": 5.583046725
+      },
+      {
+        "mb": 70,
+        "commit": "de34b011b1d4",
+        "cores": 0.09557234263804236,
+        "seconds": 5.133116825
+      },
+      {
+        "mb": 70,
+        "commit": "786d223751f8",
+        "cores": 0.10325565714578437,
+        "seconds": 5.087653447
+      }
+    ],
+    "report batch-end nightly sbom": [
+      {
+        "mb": 63,
+        "commit": "1bed6ba519c0",
+        "cores": 0.14535613008017523,
+        "seconds": 5.639108578
+      },
+      {
+        "mb": 79,
+        "commit": "334a034cd109",
+        "cores": 0.07397183298751699,
+        "seconds": 5.684771933
+      },
+      {
+        "mb": 54,
+        "commit": "0f7d129faa17",
+        "cores": 0.10646218240164253,
+        "seconds": 5.6889027290000005
+      },
+      {
+        "mb": 39,
+        "commit": "89ce3981e88e",
+        "cores": 0.058441098797620925,
+        "seconds": 11.194365155
+      },
+      {
+        "mb": 31,
+        "commit": "42ceb5822a2d",
+        "cores": 0.10072183538276243,
+        "seconds": 5.904251027
+      },
+      {
+        "mb": 65,
+        "commit": "cc29f5797176",
+        "cores": 0.13188431582287335,
+        "seconds": 5.243815352
+      },
+      {
+        "mb": 73,
+        "commit": "de34b011b1d4",
+        "cores": 0.13875435301574718,
+        "seconds": 5.613640099
+      },
+      {
+        "mb": 66,
+        "commit": "786d223751f8",
+        "cores": 0.0724562563186273,
+        "seconds": 5.725785751
+      }
+    ],
+    "report batch-end nightly store": [
+      {
+        "mb": 104,
+        "commit": "1bed6ba519c0",
+        "cores": 0.06503884634443322,
+        "seconds": 12.136946523
+      },
+      {
+        "mb": 63,
+        "commit": "334a034cd109",
+        "cores": 0.08808049834899705,
+        "seconds": 5.260642352
+      },
+      {
+        "mb": 84,
+        "commit": "0f7d129faa17",
+        "cores": 0.09331028522632395,
+        "seconds": 5.897795711
+      },
+      {
+        "mb": 31,
+        "commit": "89ce3981e88e",
+        "cores": 0.12674318053515404,
+        "seconds": 5.585176236
+      },
+      {
+        "mb": 120,
+        "commit": "cc29f5797176",
+        "cores": 0.0910716230910006,
+        "seconds": 6.219939656
+      },
+      {
+        "mb": 62,
+        "commit": "de34b011b1d4",
+        "cores": 0.12041814470522444,
+        "seconds": 5.50069096
+      },
+      {
+        "mb": 63,
+        "commit": "786d223751f8",
+        "cores": 0.09455134993042853,
+        "seconds": 7.462664473
+      }
+    ],
+    "report batch-end nightly templates": [
+      {
+        "mb": 107,
+        "commit": "1bed6ba519c0",
+        "cores": 0.0840649589846136,
+        "seconds": 7.7286780109999995
+      },
+      {
+        "mb": 69,
+        "commit": "334a034cd109",
+        "cores": 0.13673537563787808,
+        "seconds": 5.549083377
+      },
+      {
+        "mb": 31,
+        "commit": "0f7d129faa17",
+        "cores": 0.07923743546944284,
+        "seconds": 11.991491072
+      },
+      {
+        "mb": 31,
+        "commit": "89ce3981e88e",
+        "cores": 0.11437771301957929,
+        "seconds": 5.827481442
+      },
+      {
+        "mb": 109,
+        "commit": "42ceb5822a2d",
+        "cores": 0.09447077444615895,
+        "seconds": 6.238342
+      },
+      {
+        "mb": 114,
+        "commit": "cc29f5797176",
+        "cores": 0.056544459560465644,
+        "seconds": 13.135875836
+      },
+      {
+        "mb": 92,
+        "commit": "de34b011b1d4",
+        "cores": 0.06500373262348241,
+        "seconds": 6.126325119
+      },
+      {
+        "mb": 85,
+        "commit": "786d223751f8",
+        "cores": 0.09304041257792274,
+        "seconds": 5.370644714
+      }
+    ],
+    "report batch-end nightly tools": [
+      {
+        "mb": 88,
+        "commit": "1bed6ba519c0",
+        "cores": 0.04292737773993252,
+        "seconds": 11.305093056
+      },
+      {
+        "mb": 65,
+        "commit": "334a034cd109",
+        "cores": 0.09167006844981065,
+        "seconds": 5.353459513
+      },
+      {
+        "mb": 64,
+        "commit": "0f7d129faa17",
+        "cores": 0.1126704026900032,
+        "seconds": 9.679862448
+      },
+      {
+        "mb": 31,
+        "commit": "89ce3981e88e",
+        "cores": 0.14120156458379227,
+        "seconds": 5.686898742
+      },
+      {
+        "mb": 42,
+        "commit": "42ceb5822a2d",
+        "cores": 0.0894896736089401,
+        "seconds": 5.54682993
+      },
+      {
+        "mb": 81,
+        "commit": "cc29f5797176",
+        "cores": 0.08022098410760986,
+        "seconds": 5.423094778
+      },
+      {
+        "mb": 64,
+        "commit": "de34b011b1d4",
+        "cores": 0.13788215976001736,
+        "seconds": 6.455251365
+      },
+      {
+        "mb": 63,
+        "commit": "786d223751f8",
+        "cores": 0.13751598524406386,
+        "seconds": 5.19221819
+      }
+    ],
+    "report suite main correlator": [
+      {
+        "mb": 52,
+        "commit": "612987af7dc4",
+        "cores": 0.08317706460563712,
+        "seconds": 14.551114609999999
+      },
+      {
+        "mb": 51,
+        "commit": "0f7d129faa17",
+        "cores": 0.061103889775108194,
+        "seconds": 6.8698245159999995
+      },
+      {
+        "mb": 51,
+        "commit": "e69be3da534e",
+        "cores": 0.04496794144340545,
+        "seconds": 19.187291486
+      },
+      {
+        "mb": 51,
+        "commit": "89ce3981e88e",
+        "cores": 0.04382714286257976,
+        "seconds": 31.728671074
+      },
+      {
+        "mb": 51,
+        "commit": "42ceb5822a2d",
+        "cores": 0.05227013419570528,
+        "seconds": 12.047529812
+      },
+      {
+        "mb": 62,
+        "commit": "cc29f5797176",
+        "cores": 0.05813177599116297,
+        "seconds": 18.052811601
+      },
+      {
+        "mb": 52,
+        "commit": "de34b011b1d4",
+        "cores": 0.06994869453750378,
+        "seconds": 7.161091473
+      },
+      {
+        "mb": 75,
+        "commit": "8d9aba97dc4c",
+        "cores": 0.07593860486026706,
+        "seconds": 8.001740368
+      },
+      {
+        "mb": 52,
+        "commit": "9d9a21ebbc4a",
+        "cores": 0.0933676109796105,
+        "seconds": 9.188689643
+      },
+      {
+        "mb": 56,
+        "commit": "786d223751f8",
+        "cores": 0.08433248226313961,
+        "seconds": 10.229249476
+      }
+    ],
+    "report suite main driver": [
+      {
+        "mb": 52,
+        "commit": "5e702918ae83",
+        "cores": 0.04716764255942522,
+        "seconds": 22.387550929
+      },
+      {
+        "mb": 51,
+        "commit": "334a034cd109",
+        "cores": 0.12860974146855791,
+        "seconds": 7.7690071419999995
+      },
+      {
+        "mb": 51,
+        "commit": "b7f2cec8755e",
+        "cores": 0.04104616097994581,
+        "seconds": 12.298105059
+      },
+      {
+        "mb": 52,
+        "commit": "e69be3da534e",
+        "cores": 0.0330501388797041,
+        "seconds": 21.971677718
+      },
+      {
+        "mb": 61,
+        "commit": "cc29f5797176",
+        "cores": 0.12791120176791676,
+        "seconds": 5.382069674
+      },
+      {
+        "mb": 75,
+        "commit": "36aca1ce093a",
+        "cores": 0.05636715191466847,
+        "seconds": 10.105974502
+      },
+      {
+        "mb": 51,
+        "commit": "0bd274612d24",
+        "cores": 0.06578230472597323,
+        "seconds": 7.595310047
+      },
+      {
+        "mb": 51,
+        "commit": "8d9aba97dc4c",
+        "cores": 0.059713810584323214,
+        "seconds": 9.704237501
+      },
+      {
+        "mb": 51,
+        "commit": "9d9a21ebbc4a",
+        "cores": 0.07501754254711837,
+        "seconds": 5.327380589
+      },
+      {
+        "mb": 51,
+        "commit": "786d223751f8",
+        "cores": 0.09856832999756354,
+        "seconds": 5.924418117
+      }
+    ],
+    "report suite main forge": [
+      {
+        "mb": 52,
+        "commit": "cf953a7e9b3c",
+        "cores": 0.07384850360084132,
+        "seconds": 9.399554035
+      },
+      {
+        "mb": 52,
+        "commit": "d1a92da8985c",
+        "cores": 0.10163703251313792,
+        "seconds": 9.887331174
+      },
+      {
+        "mb": 51,
+        "commit": "0f7d129faa17",
+        "cores": 0.049685240206527245,
+        "seconds": 12.019444759
+      },
+      {
+        "mb": 51,
+        "commit": "e69be3da534e",
+        "cores": 0.10616054384309576,
+        "seconds": 7.472851695
+      },
+      {
+        "mb": 53,
+        "commit": "89ce3981e88e",
+        "cores": 0.11108307174625075,
+        "seconds": 9.986670179
+      },
+      {
+        "mb": 62,
+        "commit": "36aca1ce093a",
+        "cores": 0.07088523995725181,
+        "seconds": 8.895377943
+      },
+      {
+        "mb": 53,
+        "commit": "0bd274612d24",
+        "cores": 0.07329960237872434,
+        "seconds": 9.133132763
+      },
+      {
+        "mb": 53,
+        "commit": "de34b011b1d4",
+        "cores": 0.0857434122217127,
+        "seconds": 8.902911375
+      },
+      {
+        "mb": 52,
+        "commit": "9d9a21ebbc4a",
+        "cores": 0.08309110989170336,
+        "seconds": 9.264721593
+      },
+      {
+        "mb": 51,
+        "commit": "786d223751f8",
+        "cores": 0.10548009728411038,
+        "seconds": 7.971096175
+      }
+    ],
+    "report suite main lint": [
+      {
+        "mb": 53,
+        "commit": "89ce3981e88e",
+        "cores": 0.09629955022918983,
+        "seconds": 13.644612014
+      },
+      {
+        "mb": 53,
+        "commit": "f2351ccbfed1",
+        "cores": 0.06889399487769145,
+        "seconds": 14.635063648
+      },
+      {
+        "mb": 53,
+        "commit": "42ceb5822a2d",
+        "cores": 0.09722296275140054,
+        "seconds": 10.161220889
+      },
+      {
+        "mb": 69,
+        "commit": "cc29f5797176",
+        "cores": 0.04141704481973921,
+        "seconds": 21.822247433
+      },
+      {
+        "mb": 64,
+        "commit": "36aca1ce093a",
+        "cores": 0.09719193210974846,
+        "seconds": 13.255318338
+      },
+      {
+        "mb": 53,
+        "commit": "0bd274612d24",
+        "cores": 0.0998475589519316,
+        "seconds": 14.197012074
+      },
+      {
+        "mb": 53,
+        "commit": "de34b011b1d4",
+        "cores": 0.09505861791483132,
+        "seconds": 11.677826002
+      },
+      {
+        "mb": 53,
+        "commit": "8d9aba97dc4c",
+        "cores": 0.09131813964752965,
+        "seconds": 11.744566897
+      },
+      {
+        "mb": 54,
+        "commit": "9d9a21ebbc4a",
+        "cores": 0.12579083473772662,
+        "seconds": 12.866056604
+      },
+      {
+        "mb": 53,
+        "commit": "786d223751f8",
+        "cores": 0.060183099583612815,
+        "seconds": 12.943401144
+      }
+    ],
+    "report suite main runner": [
+      {
+        "mb": 53,
+        "commit": "612987af7dc4",
+        "cores": 0.10352603006473744,
+        "seconds": 9.893975451
+      },
+      {
+        "mb": 53,
+        "commit": "d1a92da8985c",
+        "cores": 0.07557252833930989,
+        "seconds": 11.745313006
+      },
+      {
+        "mb": 53,
+        "commit": "0f7d129faa17",
+        "cores": 0.046240319075307526,
+        "seconds": 29.566404976
+      },
+      {
+        "mb": 53,
+        "commit": "b7f2cec8755e",
+        "cores": 0.03192837748511144,
+        "seconds": 30.77863886
+      },
+      {
+        "mb": 54,
+        "commit": "e69be3da534e",
+        "cores": 0.03757792516655391,
+        "seconds": 20.809211699
+      },
+      {
+        "mb": 51,
+        "commit": "89ce3981e88e",
+        "cores": 0.08648226288133123,
+        "seconds": 6.09101777
+      },
+      {
+        "mb": 53,
+        "commit": "f2351ccbfed1",
+        "cores": 0.07429474339503006,
+        "seconds": 18.451036202
+      },
+      {
+        "mb": 53,
+        "commit": "42ceb5822a2d",
+        "cores": 0.112852642648009,
+        "seconds": 13.19174248
+      },
+      {
+        "mb": 61,
+        "commit": "8d9aba97dc4c",
+        "cores": 0.06052271082728101,
+        "seconds": 6.110978754
+      },
+      {
+        "mb": 70,
+        "commit": "786d223751f8",
+        "cores": 0.05935725189982788,
+        "seconds": 9.696506856
+      }
+    ],
+    "report suite main sbom": [
+      {
+        "mb": 62,
+        "commit": "6038f0c525b2",
+        "cores": 0.05530608026870058,
+        "seconds": 11.97101651
+      },
+      {
+        "mb": 62,
+        "commit": "ddbe76a82f58",
+        "cores": 0.13755319246390454,
+        "seconds": 6.329973041
+      },
+      {
+        "mb": 52,
+        "commit": "a2e6a7f6a785",
+        "cores": 0.06483720672220147,
+        "seconds": 14.540385801
+      },
+      {
+        "mb": 51,
+        "commit": "5c126223039f",
+        "cores": 0.05554652332907426,
+        "seconds": 13.816256248
+      },
+      {
+        "mb": 52,
+        "commit": "334a034cd109",
+        "cores": 0.049685974847565456,
+        "seconds": 20.95104309
+      },
+      {
+        "mb": 51,
+        "commit": "612987af7dc4",
+        "cores": 0.04590597106745618,
+        "seconds": 17.778406186
+      },
+      {
+        "mb": 51,
+        "commit": "0f7d129faa17",
+        "cores": 0.05633318631604571,
+        "seconds": 12.329268863
+      },
+      {
+        "mb": 51,
+        "commit": "b7f2cec8755e",
+        "cores": 0.056762497039214856,
+        "seconds": 12.16163904
+      },
+      {
+        "mb": 63,
+        "commit": "36aca1ce093a",
+        "cores": 0.04956968357744641,
+        "seconds": 6.109278457
+      },
+      {
+        "mb": 51,
+        "commit": "de34b011b1d4",
+        "cores": 0.08256653420420713,
+        "seconds": 7.499430683
+      }
+    ],
+    "report suite main store": [
+      {
+        "mb": 65,
+        "commit": "1bed6ba519c0",
+        "cores": 0.06490889364418179,
+        "seconds": 15.006495186
+      },
+      {
+        "mb": 63,
+        "commit": "ddbe76a82f58",
+        "cores": 0.08493766202941871,
+        "seconds": 6.102004548
+      },
+      {
+        "mb": 52,
+        "commit": "c0bd8de3027b",
+        "cores": 0.04865766835706602,
+        "seconds": 14.181608435
+      },
+      {
+        "mb": 51,
+        "commit": "14ab0d3da8c9",
+        "cores": 0.05001930798454833,
+        "seconds": 12.067719933
+      },
+      {
+        "mb": 52,
+        "commit": "5e702918ae83",
+        "cores": 0.042766962447727985,
+        "seconds": 21.95005084
+      },
+      {
+        "mb": 51,
+        "commit": "612987af7dc4",
+        "cores": 0.06853652144249231,
+        "seconds": 11.701031554
+      },
+      {
+        "mb": 51,
+        "commit": "0f7d129faa17",
+        "cores": 0.049343950245791905,
+        "seconds": 13.939155592
+      },
+      {
+        "mb": 62,
+        "commit": "cc29f5797176",
+        "cores": 0.0323204000291413,
+        "seconds": 28.351196123
+      },
+      {
+        "mb": 51,
+        "commit": "de34b011b1d4",
+        "cores": 0.08457445069430476,
+        "seconds": 7.359172834
+      },
+      {
+        "mb": 64,
+        "commit": "8d9aba97dc4c",
+        "cores": 0.0376083965378669,
+        "seconds": 15.130903
+      }
+    ],
+    "report suite main templates": [
+      {
+        "mb": 52,
+        "commit": "c0bd8de3027b",
+        "cores": 0.05513667373224567,
+        "seconds": 14.309949197
+      },
+      {
+        "mb": 74,
+        "commit": "14ab0d3da8c9",
+        "cores": 0.08958738537009106,
+        "seconds": 6.011716915
+      },
+      {
+        "mb": 52,
+        "commit": "334a034cd109",
+        "cores": 0.0380580861148691,
+        "seconds": 20.306565014
+      },
+      {
+        "mb": 51,
+        "commit": "612987af7dc4",
+        "cores": 0.03414484930058659,
+        "seconds": 20.21678274
+      },
+      {
+        "mb": 51,
+        "commit": "e69be3da534e",
+        "cores": 0.10918742393008724,
+        "seconds": 6.237302571
+      },
+      {
+        "mb": 51,
+        "commit": "f2351ccbfed1",
+        "cores": 0.04955840591788898,
+        "seconds": 11.764179844000001
+      },
+      {
+        "mb": 90,
+        "commit": "cc29f5797176",
+        "cores": 0.0621696488148839,
+        "seconds": 12.923621338
+      },
+      {
+        "mb": 62,
+        "commit": "36aca1ce093a",
+        "cores": 0.08465855370635385,
+        "seconds": 5.903998806
+      },
+      {
+        "mb": 51,
+        "commit": "8d9aba97dc4c",
+        "cores": 0.06159329409813291,
+        "seconds": 7.195215104
+      },
+      {
+        "mb": 52,
+        "commit": "9d9a21ebbc4a",
+        "cores": 0.10474097076768521,
+        "seconds": 7.158316316
+      }
+    ],
+    "report suite main tools": [
+      {
+        "mb": 52,
+        "commit": "b7f2cec8755e",
+        "cores": 0.05656952927052587,
+        "seconds": 16.071001681
+      },
+      {
+        "mb": 51,
+        "commit": "e69be3da534e",
+        "cores": 0.03571378884215785,
+        "seconds": 15.518795904
+      },
+      {
+        "mb": 51,
+        "commit": "89ce3981e88e",
+        "cores": 0.03198255654941151,
+        "seconds": 31.033854297
+      },
+      {
+        "mb": 63,
+        "commit": "cc29f5797176",
+        "cores": 0.029718907980715248,
+        "seconds": 28.41379638
+      },
+      {
+        "mb": 61,
+        "commit": "36aca1ce093a",
+        "cores": 0.04725739138610584,
+        "seconds": 11.260460732
+      },
+      {
+        "mb": 51,
+        "commit": "0bd274612d24",
+        "cores": 0.08699764655238541,
+        "seconds": 6.195305521
+      },
+      {
+        "mb": 62,
+        "commit": "de34b011b1d4",
+        "cores": 0.08751488866652209,
+        "seconds": 6.946509437
+      },
+      {
+        "mb": 52,
+        "commit": "8d9aba97dc4c",
+        "cores": 0.032841675930115,
+        "seconds": 14.567131136
+      },
+      {
+        "mb": 51,
+        "commit": "9d9a21ebbc4a",
+        "cores": 0.07863953214471989,
+        "seconds": 7.069828429
+      },
+      {
+        "mb": 52,
+        "commit": "786d223751f8",
+        "cores": 0.08966950448577478,
+        "seconds": 7.504078492
+      }
+    ],
+    "report suite nightly correlator": [
+      {
+        "mb": 61,
+        "commit": "1bed6ba519c0",
+        "cores": 0.1505721296546137,
+        "seconds": 15.437212752
+      },
+      {
+        "mb": 66,
+        "commit": "334a034cd109",
+        "cores": 0.07600836027572466,
+        "seconds": 23.826471107
+      },
+      {
+        "mb": 52,
+        "commit": "0f7d129faa17",
+        "cores": 0.15647489443346596,
+        "seconds": 11.590217118
+      },
+      {
+        "mb": 53,
+        "commit": "89ce3981e88e",
+        "cores": 0.11348680963730261,
+        "seconds": 11.071542182
+      },
+      {
+        "mb": 68,
+        "commit": "42ceb5822a2d",
+        "cores": 0.09837980400504684,
+        "seconds": 10.642082596
+      },
+      {
+        "mb": 62,
+        "commit": "cc29f5797176",
+        "cores": 0.12946730364746425,
+        "seconds": 10.202676373
+      },
+      {
+        "mb": 63,
+        "commit": "de34b011b1d4",
+        "cores": 0.12182429076248869,
+        "seconds": 11.37480868
+      },
+      {
+        "mb": 95,
+        "commit": "786d223751f8",
+        "cores": 0.08456370485259407,
+        "seconds": 10.947900185
+      }
+    ],
+    "report suite nightly driver": [
+      {
+        "mb": 61,
+        "commit": "1bed6ba519c0",
+        "cores": 0.10009803680193413,
+        "seconds": 8.34596788
+      },
+      {
+        "mb": 60,
+        "commit": "334a034cd109",
+        "cores": 0.1235813382144356,
+        "seconds": 14.854896593
+      },
+      {
+        "mb": 53,
+        "commit": "0f7d129faa17",
+        "cores": 0.0643777907889398,
+        "seconds": 9.443520701
+      },
+      {
+        "mb": 66,
+        "commit": "89ce3981e88e",
+        "cores": 0.10324542168970953,
+        "seconds": 12.764885633
+      },
+      {
+        "mb": 53,
+        "commit": "42ceb5822a2d",
+        "cores": 0.11381726462159253,
+        "seconds": 9.385772919
+      },
+      {
+        "mb": 62,
+        "commit": "cc29f5797176",
+        "cores": 0.11265331301268458,
+        "seconds": 10.108606392
+      },
+      {
+        "mb": 62,
+        "commit": "de34b011b1d4",
+        "cores": 0.07993455689008278,
+        "seconds": 10.187283594
+      },
+      {
+        "mb": 62,
+        "commit": "786d223751f8",
+        "cores": 0.11925889126357499,
+        "seconds": 11.024561658
+      }
+    ],
+    "report suite nightly forge": [
+      {
+        "mb": 104,
+        "commit": "1bed6ba519c0",
+        "cores": 0.11173407371805207,
+        "seconds": 8.240923913
+      },
+      {
+        "mb": 63,
+        "commit": "334a034cd109",
+        "cores": 0.05470433781131778,
+        "seconds": 14.293034726
+      },
+      {
+        "mb": 66,
+        "commit": "0f7d129faa17",
+        "cores": 0.10280874268641656,
+        "seconds": 13.059862079
+      },
+      {
+        "mb": 75,
+        "commit": "89ce3981e88e",
+        "cores": 0.0347444362566886,
+        "seconds": 23.090862493
+      },
+      {
+        "mb": 62,
+        "commit": "42ceb5822a2d",
+        "cores": 0.083024115553147,
+        "seconds": 8.778557834
+      },
+      {
+        "mb": 78,
+        "commit": "cc29f5797176",
+        "cores": 0.09418494767659527,
+        "seconds": 8.255915825
+      },
+      {
+        "mb": 95,
+        "commit": "de34b011b1d4",
+        "cores": 0.06340020941112406,
+        "seconds": 11.62718557
+      },
+      {
+        "mb": 62,
+        "commit": "786d223751f8",
+        "cores": 0.13094479761686337,
+        "seconds": 8.865590853
+      }
+    ],
+    "report suite nightly lint": [
+      {
+        "mb": 63,
+        "commit": "1bed6ba519c0",
+        "cores": 0.058658369354813895,
+        "seconds": 16.625044486
+      },
+      {
+        "mb": 62,
+        "commit": "334a034cd109",
+        "cores": 0.08881127331346562,
+        "seconds": 11.510419363
+      },
+      {
+        "mb": 55,
+        "commit": "0f7d129faa17",
+        "cores": 0.10626605426163692,
+        "seconds": 10.591171450000001
+      },
+      {
+        "mb": 53,
+        "commit": "89ce3981e88e",
+        "cores": 0.15209535571715838,
+        "seconds": 11.386619873
+      },
+      {
+        "mb": 63,
+        "commit": "42ceb5822a2d",
+        "cores": 0.1305778824521693,
+        "seconds": 10.921796044
+      },
+      {
+        "mb": 61,
+        "commit": "cc29f5797176",
+        "cores": 0.14610287575499692,
+        "seconds": 14.908590873
+      },
+      {
+        "mb": 87,
+        "commit": "de34b011b1d4",
+        "cores": 0.124810677684711,
+        "seconds": 15.15905558
+      },
+      {
+        "mb": 64,
+        "commit": "786d223751f8",
+        "cores": 0.10074304145934282,
+        "seconds": 20.850879322
+      }
+    ],
+    "report suite nightly runner": [
+      {
+        "mb": 80,
+        "commit": "1bed6ba519c0",
+        "cores": 0.049924415647336726,
+        "seconds": 13.225833321
+      },
+      {
+        "mb": 68,
+        "commit": "334a034cd109",
+        "cores": 0.033202619585295766,
+        "seconds": 17.990026313
+      },
+      {
+        "mb": 116,
+        "commit": "0f7d129faa17",
+        "cores": 0.0943347503929331,
+        "seconds": 11.039844762
+      },
+      {
+        "mb": 83,
+        "commit": "89ce3981e88e",
+        "cores": 0.06805456525146497,
+        "seconds": 8.947291012
+      },
+      {
+        "mb": 53,
+        "commit": "42ceb5822a2d",
+        "cores": 0.10961712401683774,
+        "seconds": 10.16900425
+      },
+      {
+        "mb": 64,
+        "commit": "cc29f5797176",
+        "cores": 0.10859075150853015,
+        "seconds": 8.869199141
+      },
+      {
+        "mb": 71,
+        "commit": "de34b011b1d4",
+        "cores": 0.10916026909182736,
+        "seconds": 11.800767905
+      },
+      {
+        "mb": 67,
+        "commit": "786d223751f8",
+        "cores": 0.06604961916434929,
+        "seconds": 10.667873773
+      }
+    ],
+    "report suite nightly sbom": [
+      {
+        "mb": 102,
+        "commit": "1bed6ba519c0",
+        "cores": 0.05522255443803074,
+        "seconds": 18.308787239
+      },
+      {
+        "mb": 64,
+        "commit": "334a034cd109",
+        "cores": 0.10772136594602492,
+        "seconds": 11.779650108
+      },
+      {
+        "mb": 68,
+        "commit": "0f7d129faa17",
+        "cores": 0.11973271166878735,
+        "seconds": 15.854397462
+      },
+      {
+        "mb": 54,
+        "commit": "89ce3981e88e",
+        "cores": 0.11396969957343449,
+        "seconds": 15.160968279
+      },
+      {
+        "mb": 53,
+        "commit": "42ceb5822a2d",
+        "cores": 0.10900927151510878,
+        "seconds": 14.317717918
+      },
+      {
+        "mb": 108,
+        "commit": "cc29f5797176",
+        "cores": 0.052153402008066584,
+        "seconds": 17.171861576
+      },
+      {
+        "mb": 61,
+        "commit": "de34b011b1d4",
+        "cores": 0.11021788837691278,
+        "seconds": 10.712272004
+      },
+      {
+        "mb": 66,
+        "commit": "786d223751f8",
+        "cores": 0.10563839843711931,
+        "seconds": 8.466220742
+      }
+    ],
+    "report suite nightly store": [
+      {
+        "mb": 79,
+        "commit": "1bed6ba519c0",
+        "cores": 0.05681930163274073,
+        "seconds": 18.470184776
+      },
+      {
+        "mb": 85,
+        "commit": "334a034cd109",
+        "cores": 0.07369590326935438,
+        "seconds": 9.027855966
+      },
+      {
+        "mb": 61,
+        "commit": "0f7d129faa17",
+        "cores": 0.07401194025281872,
+        "seconds": 20.736289236
+      },
+      {
+        "mb": 52,
+        "commit": "89ce3981e88e",
+        "cores": 0.06977606539758358,
+        "seconds": 17.473556198
+      },
+      {
+        "mb": 60,
+        "commit": "42ceb5822a2d",
+        "cores": 0.027360978153853965,
+        "seconds": 22.079985467
+      },
+      {
+        "mb": 106,
+        "commit": "cc29f5797176",
+        "cores": 0.06583430181054956,
+        "seconds": 15.240641617
+      },
+      {
+        "mb": 63,
+        "commit": "de34b011b1d4",
+        "cores": 0.0770917184743778,
+        "seconds": 10.816518512
+      },
+      {
+        "mb": 62,
+        "commit": "786d223751f8",
+        "cores": 0.04428332868691841,
+        "seconds": 11.566135952
+      }
+    ],
+    "report suite nightly templates": [
+      {
+        "mb": 93,
+        "commit": "1bed6ba519c0",
+        "cores": 0.05606389170978403,
+        "seconds": 16.376761798
+      },
+      {
+        "mb": 61,
+        "commit": "334a034cd109",
+        "cores": 0.07882408043942536,
+        "seconds": 14.79904356
+      },
+      {
+        "mb": 70,
+        "commit": "0f7d129faa17",
+        "cores": 0.07224014946702768,
+        "seconds": 16.7316099
+      },
+      {
+        "mb": 53,
+        "commit": "89ce3981e88e",
+        "cores": 0.11867192928373917,
+        "seconds": 9.295096209
+      },
+      {
+        "mb": 63,
+        "commit": "42ceb5822a2d",
+        "cores": 0.15590360019578955,
+        "seconds": 10.435333103
+      },
+      {
+        "mb": 93,
+        "commit": "cc29f5797176",
+        "cores": 0.03914503249651224,
+        "seconds": 24.074753293
+      },
+      {
+        "mb": 72,
+        "commit": "de34b011b1d4",
+        "cores": 0.09490059345707418,
+        "seconds": 8.451264326
+      },
+      {
+        "mb": 68,
+        "commit": "786d223751f8",
+        "cores": 0.07710766822021352,
+        "seconds": 8.321506989
+      }
+    ],
+    "report suite nightly tools": [
+      {
+        "mb": 76,
+        "commit": "1bed6ba519c0",
+        "cores": 0.06025107788460642,
+        "seconds": 14.227529699
+      },
+      {
+        "mb": 81,
+        "commit": "334a034cd109",
+        "cores": 0.12724240756030883,
+        "seconds": 9.594662844
+      },
+      {
+        "mb": 113,
+        "commit": "0f7d129faa17",
+        "cores": 0.06966999120593637,
+        "seconds": 9.408397915
+      },
+      {
+        "mb": 75,
+        "commit": "89ce3981e88e",
+        "cores": 0.11099492344012955,
+        "seconds": 11.310625397
+      },
+      {
+        "mb": 52,
+        "commit": "42ceb5822a2d",
+        "cores": 0.13516169931024993,
+        "seconds": 8.642995804
+      },
+      {
+        "mb": 63,
+        "commit": "cc29f5797176",
+        "cores": 0.08865613220992838,
+        "seconds": 8.146858903
+      },
+      {
+        "mb": 62,
+        "commit": "de34b011b1d4",
+        "cores": 0.09885458052072629,
+        "seconds": 10.179609227
+      },
+      {
+        "mb": 63,
+        "commit": "786d223751f8",
+        "cores": 0.10438338286334142,
+        "seconds": 11.353598317
+      }
+    ],
+    "tree main correlator": [
+      {
+        "mb": 75,
+        "commit": "1bed6ba519c0",
+        "seconds": 2.238679069
+      },
+      {
+        "mb": 55,
+        "commit": "5c126223039f",
+        "seconds": 2.389690246
+      },
+      {
+        "mb": 49,
+        "commit": "60b9e90b9a15",
+        "cores": 0.0796171550311012,
+        "seconds": 7.262203727
+      },
+      {
+        "mb": 89,
+        "commit": "cc29f5797176",
+        "cores": 0.059828595926820057,
+        "seconds": 7.862343963
+      },
+      {
+        "mb": 53,
+        "commit": "8d9aba97dc4c",
+        "seconds": 3.311287363
+      },
+      {
+        "mb": 55,
+        "commit": "9d9a21ebbc4a",
+        "seconds": 2.121467919
+      },
+      {
+        "mb": 50,
+        "commit": "786d223751f8",
+        "seconds": 2.7614441259999998
+      }
+    ],
+    "tree main forge": [
+      {
+        "mb": 59,
+        "commit": "cf953a7e9b3c",
+        "seconds": 2.962959358
+      },
+      {
+        "mb": 49,
+        "commit": "d1a92da8985c",
+        "cores": 0.046667651283589885,
+        "seconds": 8.38640877
+      },
+      {
+        "mb": 48,
+        "commit": "89ce3981e88e",
+        "seconds": 2.741450446
+      },
+      {
+        "mb": 100,
+        "commit": "36aca1ce093a",
+        "seconds": 2.627045566
+      },
+      {
+        "mb": 52,
+        "commit": "0bd274612d24",
+        "seconds": 2.157238649
+      },
+      {
+        "mb": 49,
+        "commit": "de34b011b1d4",
+        "seconds": 3.476216538
+      }
+    ],
+    "tree main lint": [
+      {
+        "mb": 54,
+        "commit": "89ce3981e88e",
+        "seconds": 3.618322868
+      },
+      {
+        "mb": 62,
+        "commit": "f2351ccbfed1",
+        "seconds": 3.055810755
+      },
+      {
+        "mb": 56,
+        "commit": "42ceb5822a2d",
+        "cores": 0.059628618739905784,
+        "seconds": 8.276696835
+      },
+      {
+        "mb": 91,
+        "commit": "cc29f5797176",
+        "cores": 0.05360850602862562,
+        "seconds": 7.946779934
+      },
+      {
+        "mb": 74,
+        "commit": "36aca1ce093a",
+        "seconds": 2.2545326230000002
+      },
+      {
+        "mb": 53,
+        "commit": "0bd274612d24",
+        "seconds": 2.135882431
+      },
+      {
+        "mb": 55,
+        "commit": "de34b011b1d4",
+        "seconds": 3.3950412979999998
+      },
+      {
+        "mb": 53,
+        "commit": "8d9aba97dc4c",
+        "seconds": 2.72898063
+      },
+      {
+        "mb": 52,
+        "commit": "9d9a21ebbc4a",
+        "seconds": 2.097228301
+      },
+      {
+        "mb": 58,
+        "commit": "786d223751f8",
+        "seconds": 2.928360118
+      }
+    ],
+    "tree main runner": [
+      {
+        "mb": 48,
+        "commit": "5e702918ae83",
+        "cores": 0.04202696423583995,
+        "seconds": 20.681222539
+      },
+      {
+        "mb": 55,
+        "commit": "334a034cd109",
+        "cores": 0.08455881809525757,
+        "seconds": 5.980014993
+      },
+      {
+        "mb": 69,
+        "commit": "d473402cf48d",
+        "cores": 0.054128627239176864,
+        "seconds": 8.619671767
+      },
+      {
+        "mb": 67,
+        "commit": "a5c215faaa18",
+        "cores": 0.049581451379417066,
+        "seconds": 8.425429034
+      },
+      {
+        "mb": 50,
+        "commit": "612987af7dc4",
+        "cores": 0.08400071642445815,
+        "seconds": 6.959857307
+      },
+      {
+        "mb": 50,
+        "commit": "d1a92da8985c",
+        "seconds": 2.719551454
+      },
+      {
+        "mb": 56,
+        "commit": "e69be3da534e",
+        "seconds": 2.721803002
+      },
+      {
+        "mb": 62,
+        "commit": "f2351ccbfed1",
+        "cores": 0.08488458269771051,
+        "seconds": 5.777845451
+      },
+      {
+        "mb": 51,
+        "commit": "42ceb5822a2d",
+        "cores": 0.052292535982412444,
+        "seconds": 8.369186764
+      },
+      {
+        "mb": 50,
+        "commit": "786d223751f8",
+        "seconds": 2.733588359
+      }
+    ],
+    "tree main tools": [
+      {
+        "mb": 73,
+        "commit": "6038f0c525b2",
+        "cores": 0.03899490657511413,
+        "seconds": 17.101028277
+      }
+    ],
+    "tree nightly correlator": [
+      {
+        "mb": 75,
+        "commit": "786d223751f8",
+        "seconds": 2.233907436
+      }
+    ],
+    "tree nightly driver": [
+      {
+        "mb": 75,
+        "commit": "1bed6ba519c0",
+        "cores": 0.05069476282744086,
+        "seconds": 7.995855536
+      },
+      {
+        "mb": 84,
+        "commit": "334a034cd109",
+        "cores": 0.04642988421783507,
+        "seconds": 8.613870285
+      },
+      {
+        "mb": 73,
+        "commit": "0f7d129faa17",
+        "cores": 0.04856560664417584,
+        "seconds": 8.328445333
+      },
+      {
+        "mb": 58,
+        "commit": "42ceb5822a2d",
+        "cores": 0.06356280734509502,
+        "seconds": 8.009668252
+      }
+    ],
+    "tree nightly forge": [
+      {
+        "mb": 54,
+        "commit": "0f7d129faa17",
+        "cores": 0.052775539724754204,
+        "seconds": 8.176742526
+      },
+      {
+        "mb": 59,
+        "commit": "89ce3981e88e",
+        "seconds": 2.61174195
+      }
+    ],
+    "tree nightly lint": [
+      {
+        "mb": 72,
+        "commit": "1bed6ba519c0",
+        "cores": 0.045806988596789694,
+        "seconds": 8.019125711
+      },
+      {
+        "mb": 52,
+        "commit": "89ce3981e88e",
+        "cores": 0.03973974521773695,
+        "seconds": 20.769483938
+      },
+      {
+        "mb": 65,
+        "commit": "cc29f5797176",
+        "cores": 0.05888288290614972,
+        "seconds": 7.895860003
+      },
+      {
+        "mb": 65,
+        "commit": "786d223751f8",
+        "seconds": 2.196822552
+      }
+    ],
+    "tree nightly runner": [
+      {
+        "mb": 75,
+        "commit": "334a034cd109",
+        "cores": 0.05311127115375857,
+        "seconds": 8.593769083
+      },
+      {
+        "mb": 60,
+        "commit": "42ceb5822a2d",
+        "cores": 0.037846071137390996,
+        "seconds": 16.41414766
+      },
+      {
+        "mb": 75,
+        "commit": "de34b011b1d4",
+        "seconds": 2.77950058
+      }
+    ],
+    "tree nightly sbom": [
+      {
+        "mb": 70,
+        "commit": "1bed6ba519c0",
+        "cores": 0.05123799274869913,
+        "seconds": 7.8757769060000005
+      },
+      {
+        "mb": 95,
+        "commit": "334a034cd109",
+        "cores": 0.05840674879625939,
+        "seconds": 8.605306927
+      },
+      {
+        "mb": 57,
+        "commit": "0f7d129faa17",
+        "cores": 0.059110710114259474,
+        "seconds": 8.247710086
+      },
+      {
+        "mb": 73,
+        "commit": "786d223751f8",
+        "seconds": 2.061428747
+      }
+    ],
+    "tree nightly store": [
+      {
+        "mb": 66,
+        "commit": "42ceb5822a2d",
+        "seconds": 2.344093747
+      },
+      {
+        "mb": 71,
+        "commit": "cc29f5797176",
+        "cores": 0.06290554022792107,
+        "seconds": 7.818198496
+      },
+      {
+        "mb": 72,
+        "commit": "de34b011b1d4",
+        "seconds": 2.074012724
+      }
+    ],
+    "tree nightly templates": [
+      {
+        "mb": 53,
+        "commit": "42ceb5822a2d",
+        "cores": 0.0626742129095374,
+        "seconds": 7.942118088
+      },
+      {
+        "mb": 71,
+        "commit": "cc29f5797176",
+        "cores": 0.06667517550884433,
+        "seconds": 7.79996447
+      },
+      {
+        "mb": 89,
+        "commit": "de34b011b1d4",
+        "seconds": 2.7127053500000002
+      },
+      {
+        "mb": 66,
+        "commit": "786d223751f8",
+        "seconds": 2.465491714
+      }
+    ],
+    "tree nightly tools": [
+      {
+        "mb": 73,
+        "commit": "1bed6ba519c0",
+        "cores": 0.046949344519535155,
+        "seconds": 8.085884987
+      },
+      {
+        "mb": 53,
+        "commit": "89ce3981e88e",
+        "cores": 0.03681464978382639,
+        "seconds": 22.12942415
+      },
+      {
+        "mb": 67,
+        "commit": "cc29f5797176",
+        "cores": 0.06072555503367849,
+        "seconds": 7.805791149
+      }
+    ]
+  }
+}
