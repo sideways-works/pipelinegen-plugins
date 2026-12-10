@@ -1,0 +1,10 @@
+{
+  "label": "//sbom/ts:test",
+  "state": "passed",
+  "updated": "2026-12-10T02:04:43.700421513Z",
+  "seconds": 11.571162926,
+  "cpu_seconds": 27.220043000000004,
+  "cpu_wall": 11.577277364,
+  "cpu_stall": 1.3750740000000006,
+  "peak_mb": 1091
+}

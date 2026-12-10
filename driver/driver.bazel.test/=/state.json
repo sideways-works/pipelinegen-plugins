@@ -1,0 +1,10 @@
+{
+  "label": "//driver/bazel:test",
+  "state": "passed",
+  "updated": "2026-12-10T02:36:39.890622618Z",
+  "seconds": 136.364954926,
+  "cpu_seconds": 294.65829099999996,
+  "cpu_wall": 136.379004368,
+  "cpu_stall": 9.265623,
+  "peak_mb": 4387
+}

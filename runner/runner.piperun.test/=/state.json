@@ -1,0 +1,10 @@
+{
+  "label": "//runner/piperun:test",
+  "state": "passed",
+  "updated": "2026-12-10T02:27:38.070207973Z",
+  "seconds": 91.769298448,
+  "cpu_seconds": 124.03864,
+  "cpu_wall": 91.802227176,
+  "cpu_stall": 7.386896,
+  "peak_mb": 1309
+}
