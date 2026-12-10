@@ -1,0 +1,10 @@
+{
+  "label": "//correlator/go:lint",
+  "state": "passed",
+  "updated": "2026-12-10T02:46:03.865769402Z",
+  "seconds": 65.586000016,
+  "cpu_seconds": 131.32625000000002,
+  "cpu_wall": 65.72555674,
+  "cpu_stall": 6.03721,
+  "peak_mb": 1219
+}
