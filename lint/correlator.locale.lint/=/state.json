@@ -1,0 +1,10 @@
+{
+  "label": "//correlator/locale:lint",
+  "state": "passed",
+  "updated": "2026-12-17T16:57:38.852038422Z",
+  "seconds": 26.544318106,
+  "cpu_seconds": 35.671065,
+  "cpu_wall": 26.613843604,
+  "cpu_stall": 0.690986,
+  "peak_mb": 1169
+}
