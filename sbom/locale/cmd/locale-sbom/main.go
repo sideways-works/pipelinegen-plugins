@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -90,75 +91,115 @@ func units(in []byte, stderr io.Writer) (any, error) {
 		return nil, fmt.Errorf("reading the request: %w", err)
 	}
 
-	files := map[string]catalog.File{}
-	byCat := map[string][]catalog.File{}
-
-	for _, c := range req.Claimed {
-		f, ok := catalog.Locate(c.Path)
-		if c.Role != roleCatalog || !ok {
-			continue
-		}
-
-		files[c.Path] = f
-		byCat[f.Catalog] = append(byCat[f.Catalog], f)
-	}
+	c := claimedFiles(req.Claimed)
 
 	asked := req.Paths
 	if len(asked) == 0 {
-		asked = slices.Sorted(maps.Keys(files))
+		asked = slices.Sorted(maps.Keys(c.files))
 	}
 
 	var (
-		sets    []plugin.Set
-		cats    = map[string]bool{}
-		gone    []string
-		cantFor []string
+		a    answering
+		cats = map[string]bool{}
+		nss  = map[nsKey]bool{}
+		gone []string
 	)
 
 	for _, p := range asked {
-		f, claimed := files[p]
+		f, claimed := c.files[p]
 		if !claimed {
 			gone = append(gone, p)
 
 			if lf, ok := catalog.Locate(p); ok {
 				cats[lf.Catalog] = true
+				nss[nsKey{lf.Catalog, lf.NS}] = true
 			}
 
 			continue
 		}
 
 		cats[f.Catalog] = true
+		nss[nsKey{f.Catalog, f.NS}] = true
 
-		s, err := fileSet(req.Tree, f)
-		if errors.Is(err, errUnreadable) {
-			cantFor = append(cantFor, err.Error())
+		if err := a.add(fileSet(req.Tree, f)); err != nil {
+			return nil, err
+		}
+	}
 
+	for _, k := range slices.SortedFunc(maps.Keys(nss), nsKey.compare) {
+		// a namespace no language has any more holds no unit; the gone set
+		// below answers its paths
+		if len(c.byNS[k]) == 0 {
 			continue
 		}
 
-		if err != nil {
+		if err := a.add(nsSet(req.Tree, k, c.byNS[k])); err != nil {
 			return nil, err
 		}
-
-		sets = append(sets, s)
 	}
 
-	if len(cantFor) > 0 {
-		return nil, cantTell(stderr, cantFor)
+	if len(a.cantFor) > 0 {
+		return nil, cantTell(stderr, a.cantFor)
 	}
 
 	for _, cat := range slices.Sorted(maps.Keys(cats)) {
-		sets = append(sets, catalogSet(cat, byCat[cat]))
+		a.sets = append(a.sets, catalogSet(cat, c.byCat[cat]))
 	}
 
 	if len(gone) > 0 {
 		slices.Sort(gone)
-		sets = append(sets, plugin.Set{Group: gone[0], Inputs: []string{}, Absent: gone, Units: []plugin.Unit{}})
+		a.sets = append(a.sets, plugin.Set{Group: gone[0], Inputs: []string{}, Absent: gone, Units: []plugin.Unit{}})
 	}
 
-	slices.SortFunc(sets, func(a, b plugin.Set) int { return strings.Compare(a.Group, b.Group) })
+	slices.SortFunc(a.sets, func(x, y plugin.Set) int { return strings.Compare(x.Group, y.Group) })
 
-	return answer(req.Work, sets)
+	return answer(req.Work, mergeSameInputs(a.sets))
+}
+
+type claimed struct {
+	files map[string]catalog.File
+	byCat map[string][]catalog.File
+	byNS  map[nsKey][]catalog.File
+}
+
+func claimedFiles(claims []plugin.Claim) claimed {
+	c := claimed{files: map[string]catalog.File{}, byCat: map[string][]catalog.File{}, byNS: map[nsKey][]catalog.File{}}
+
+	for _, cl := range claims {
+		f, ok := catalog.Locate(cl.Path)
+		if cl.Role != roleCatalog || !ok {
+			continue
+		}
+
+		c.files[cl.Path] = f
+		c.byCat[f.Catalog] = append(c.byCat[f.Catalog], f)
+		k := nsKey{f.Catalog, f.NS}
+		c.byNS[k] = append(c.byNS[k], f)
+	}
+
+	return c
+}
+
+// answering gathers the sets of an answer and the files it couldn't read.
+type answering struct {
+	sets    []plugin.Set
+	cantFor []string
+}
+
+func (a *answering) add(s plugin.Set, err error) error {
+	if errors.Is(err, errUnreadable) {
+		a.cantFor = append(a.cantFor, err.Error())
+
+		return nil
+	}
+
+	if err != nil {
+		return err
+	}
+
+	a.sets = append(a.sets, s)
+
+	return nil
 }
 
 var errUnreadable = errors.New("can't read the catalog")
@@ -174,14 +215,9 @@ func cantTell(stderr io.Writer, whys []string) error {
 }
 
 func fileSet(tree string, f catalog.File) (plugin.Set, error) {
-	b, err := os.ReadFile(filepath.Join(tree, filepath.FromSlash(f.Path))) //nolint:gosec // a claimed file of the tree
+	nodes, err := parseFile(tree, f)
 	if err != nil {
-		return plugin.Set{}, fmt.Errorf("reading %s: %w", f.Path, err)
-	}
-
-	top, err := catalog.Parse(b)
-	if err != nil {
-		return plugin.Set{}, fmt.Errorf("%w %s: %w", errUnreadable, f.Path, err)
+		return plugin.Set{}, err
 	}
 
 	s := plugin.Set{Group: f.Path, Inputs: []string{f.Path}}
@@ -191,7 +227,7 @@ func fileSet(tree string, f catalog.File) (plugin.Set, error) {
 		Label: f.Lang + "/" + f.NS + " is there",
 	})
 
-	for _, n := range catalog.Nodes(top) {
+	for _, n := range nodes {
 		// a key's id reads as its label; only the whole namespace gets one
 		kind, label := catalog.KindKey, ""
 		if !n.Leaf {
@@ -205,6 +241,84 @@ func fileSet(tree string, f catalog.File) (plugin.Set, error) {
 		s.Units = append(s.Units, plugin.Unit{
 			ID: catalog.KeyID(f.Catalog, f.Lang, f.NS, n.Key), Group: catalog.Group(f.Catalog, f.Lang, f.NS, n.Key),
 			Digest: n.Digest, File: f.Path, Kind: kind, Executable: true, Label: label,
+		})
+	}
+
+	return s, nil
+}
+
+type nsKey struct{ cat, ns string }
+
+func (k nsKey) compare(o nsKey) int {
+	return cmp.Or(strings.Compare(k.cat, o.cat), strings.Compare(k.ns, o.ns))
+}
+
+func parseFile(tree string, f catalog.File) ([]catalog.Node, error) {
+	b, err := os.ReadFile(filepath.Join(tree, filepath.FromSlash(f.Path))) //nolint:gosec // a claimed file of the tree
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", f.Path, err)
+	}
+
+	top, err := catalog.Parse(b)
+	if err != nil {
+		return nil, fmt.Errorf("%w %s: %w", errUnreadable, f.Path, err)
+	}
+
+	return catalog.Families(catalog.Nodes(top)), nil
+}
+
+// nsSet holds a namespace's keys in every language at once. Its inputs are
+// the namespace's file in each language, so a change to any of them, or a
+// language's file added or removed, asks again.
+func nsSet(tree string, k nsKey, files []catalog.File) (plugin.Set, error) {
+	group := catalog.Group(k.cat, catalog.AnyLang, k.ns, "")
+	s := plugin.Set{Group: group, Inputs: []string{}, Units: []plugin.Unit{}}
+
+	type seen struct {
+		lines []string
+		leaf  bool
+	}
+
+	keys := map[string]*seen{}
+
+	for _, f := range files {
+		s.Inputs = append(s.Inputs, f.Path)
+
+		nodes, err := parseFile(tree, f)
+		if err != nil {
+			return plugin.Set{}, err
+		}
+
+		for _, n := range nodes {
+			e, ok := keys[n.Key]
+			if !ok {
+				e = &seen{leaf: true}
+				keys[n.Key] = e
+			}
+
+			e.lines = append(e.lines, f.Lang+"\t"+n.Digest)
+			e.leaf = e.leaf && n.Leaf
+		}
+	}
+
+	slices.Sort(s.Inputs)
+
+	for _, key := range slices.Sorted(maps.Keys(keys)) {
+		e := keys[key]
+		slices.Sort(e.lines)
+
+		kind, label := catalog.KindKey, ""
+		if !e.leaf {
+			kind = catalog.KindObject
+		}
+
+		if key == "" {
+			label = catalog.AnyLang + "/" + k.ns + ", whole"
+		}
+
+		s.Units = append(s.Units, plugin.Unit{
+			ID: catalog.AnyKeyID(k.cat, k.ns, key), Group: catalog.Group(k.cat, catalog.AnyLang, k.ns, key),
+			Digest: catalog.Digest([]byte(strings.Join(e.lines, "\n"))), Kind: kind, Executable: true, Label: label,
 		})
 	}
 
@@ -242,6 +356,31 @@ func catalogSet(cat string, files []catalog.File) plugin.Set {
 	}
 
 	return s
+}
+
+// mergeSameInputs makes one set of the sets that read the same files (a
+// namespace in one language only, a catalog of one file per language and
+// its namespace in every language): the core keys a set by its inputs, so
+// two such sets would take one place in its cache.
+func mergeSameInputs(sets []plugin.Set) []plugin.Set {
+	out := make([]plugin.Set, 0, len(sets))
+	at := map[string]int{}
+
+	for _, s := range sets {
+		key := strings.Join(s.Inputs, "\x00") + "\x01" + strings.Join(s.Absent, "\x00")
+
+		i, ok := at[key]
+		if !ok {
+			at[key] = len(out)
+			out = append(out, s)
+
+			continue
+		}
+
+		out[i].Units = append(out[i].Units, s.Units...)
+	}
+
+	return out
 }
 
 func answer(work string, sets []plugin.Set) (any, error) {

@@ -230,20 +230,23 @@ func TestWhatEachChangeDoesToTheUnits(t *testing.T) {
 			text: "{\n  \"cart\": {\"items_other\": \"{{count}} tickets\", \"items_one\": \"{{count}} ticket\"},\n  \"title\": \"Welc\\u006fme\"\n}\n"},
 		{name: "a changed value", path: "web/locales/en/home.json",
 			text:    `{"title": "Hello", "cart": {"items_one": "{{count}} ticket", "items_other": "{{count}} tickets"}}`,
-			changed: []string{"#en/home:title", "#en/home:"}},
+			changed: []string{"#en/home:title", "#en/home:", "#*/home:title", "#*/home:"}},
 		{name: "a key added", path: "web/locales/en/home.json",
 			text:    `{"title": "Welcome", "intro": "Hi", "cart": {"items_one": "{{count}} ticket", "items_other": "{{count}} tickets"}}`,
-			changed: []string{"#en/home:"}, added: []string{"#en/home:intro"}},
+			changed: []string{"#en/home:", "#*/home:"}, added: []string{"#en/home:intro", "#*/home:intro"}},
 		{name: "a key removed", path: "web/locales/en/home.json",
-			text:    `{"cart": {"items_one": "{{count}} ticket", "items_other": "{{count}} tickets"}}`,
-			changed: []string{"#en/home:"}, removed: []string{"#en/home:title"}},
+			text: `{"cart": {"items_one": "{{count}} ticket", "items_other": "{{count}} tickets"}}`,
+			// de still has the title: the key in every language stays, changed
+			changed: []string{"#en/home:", "#*/home:", "#*/home:title"}, removed: []string{"#en/home:title"}},
 		{name: "a plural variant added", path: "web/locales/en/home.json",
-			text:    `{"title": "Welcome", "cart": {"items_zero": "No tickets", "items_one": "{{count}} ticket", "items_other": "{{count}} tickets"}}`,
-			changed: []string{"#en/home:cart", "#en/home:"}, added: []string{"#en/home:cart.items_zero"}},
+			text: `{"title": "Welcome", "cart": {"items_zero": "No tickets", "items_one": "{{count}} ticket", "items_other": "{{count}} tickets"}}`,
+			// cart.items is the base the forms share: a lookup of it may render any
+			changed: []string{"#en/home:cart", "#en/home:cart.items", "#en/home:", "#*/home:cart", "#*/home:cart.items", "#*/home:"},
+			added:   []string{"#en/home:cart.items_zero", "#*/home:cart.items_zero"}},
 		{name: "a whole language added", path: "web/locales/fr/home.json", text: `{"title": "Bienvenue"}`,
-			added: []string{"#fr", "#fr/home", "#fr/home:", "#fr/home:title"}},
+			changed: []string{"#*/home:", "#*/home:title"}, added: []string{"#fr", "#fr/home", "#fr/home:", "#fr/home:title"}},
 		{name: "a whole language removed", path: "web/locales/de/home.json",
-			removed: []string{"#de", "#de/home", "#de/home:", "#de/home:title"}},
+			changed: []string{"#*/home:", "#*/home:title"}, removed: []string{"#de", "#de/home", "#de/home:", "#de/home:title"}},
 	}
 
 	for _, c := range cases {
@@ -303,6 +306,52 @@ func TestAnswerForAPathHoldsItsFileAndCatalog(t *testing.T) {
 
 	if _, ok := part["locale:web/locales#en/home:title"]; ok {
 		t.Error("another file's keys in the answer")
+	}
+}
+
+// A key's unit in every language changes with the key in any one of them,
+// and exists while any language has the key.
+func TestTheKeyInEveryLanguage(t *testing.T) {
+	files := map[string]string{
+		"web/locales/en/home.json": `{"title": "Welcome", "intro": "Hi"}`,
+		"web/locales/de/home.json": `{"title": "Willkommen", "only": "Nur hier", "list": ["a"]}`,
+	}
+	root := tree(t, files)
+	paths := []string{"web/locales/en/home.json", "web/locales/de/home.json"}
+	before := ids(unitsOf(t, root, detected(t, root, paths...)))
+
+	for _, id := range []string{"locale:web/locales#*/home:", "locale:web/locales#*/home:title",
+		"locale:web/locales#*/home:intro", "locale:web/locales#*/home:only", "locale:web/locales#*/home:list"} {
+		if _, ok := before[id]; !ok {
+			t.Errorf("no %s", id)
+		}
+	}
+
+	write(t, root, "web/locales/de/home.json", `{"title": "Hallo", "only": "Nur hier", "list": ["a"]}`)
+	after := ids(unitsOf(t, root, detected(t, root, paths...), "web/locales/de/home.json"))
+
+	if after["locale:web/locales#*/home:title"] == before["locale:web/locales#*/home:title"] {
+		t.Error("a German change left the title's unit in every language as it was")
+	}
+
+	if after["locale:web/locales#*/home:intro"] != before["locale:web/locales#*/home:intro"] {
+		t.Error("a German change moved a key only English has")
+	}
+}
+
+func TestTheKeyInEveryLanguageIsAnObjectWhereAnyLanguageHoldsOne(t *testing.T) {
+	root := tree(t, map[string]string{
+		"web/locales/en/home.json": `{"a": "text"}`,
+		"web/locales/de/home.json": `{"a": {"b": "Text"}}`,
+	})
+
+	ans := unitsOf(t, root, detected(t, root, "web/locales/en/home.json", "web/locales/de/home.json"))
+	for _, s := range ans.Sets {
+		for _, u := range s.Units {
+			if u.ID == "locale:web/locales#*/home:a" && u.Kind != "object" {
+				t.Errorf("kind %s, want object", u.Kind)
+			}
+		}
 	}
 }
 
@@ -367,8 +416,21 @@ func TestLargeAnswerGoesToAFile(t *testing.T) {
 	}
 
 	sets, err := plugin.ReadLines(work, ans.Files, []plugin.Set(nil))
-	if err != nil || len(sets) != 2 {
+	// the file, its namespace in every language and the catalog read the one
+	// file, so they are one set
+	if err != nil || len(sets) != 1 {
 		t.Fatalf("sets %d, %v (files %v)", len(sets), err, ans.Files)
+	}
+
+	got := map[string]bool{}
+	for _, u := range sets[0].Units {
+		got[u.ID] = true
+	}
+
+	for _, id := range []string{"locale:web/locales", "locale:web/locales#en/home:k7", "locale:web/locales#*/home:k7"} {
+		if !got[id] {
+			t.Errorf("no %s in the one set", id)
+		}
 	}
 }
 

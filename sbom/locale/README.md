@@ -63,7 +63,8 @@ slice without it keeps every path, because nothing recorded what it read.
 | `locale:<catalog>` | the catalog itself; a recording that holds it says a recorder ran for this catalog | never (it goes when the catalog does) |
 | `locale:<catalog>#<lang>` | the language being there | never (it comes and goes with the language) |
 | `locale:<catalog>#<lang>/<ns>` | the namespace file being there | never (it comes and goes with the file) |
-| `locale:<catalog>#<lang>/<ns>:<key>` | one key's meaning | when the decoded value changes |
+| `locale:<catalog>#<lang>/<ns>:<key>` | one key in one language, with its plural and context forms | when the decoded value of the key or of any of its forms changes, or a form comes or goes |
+| `locale:<catalog>#*/<ns>:<key>` | one key in every language at once, with its forms | when the key or a form changes in any language, or comes or goes in one |
 
 `<ns>` is `-` for the one-file-per-language layout. `<key>` is the key's
 path joined by dots, as i18next spells a key (`cart.items_one`,
@@ -73,7 +74,22 @@ or a Go lookup that takes a whole template, binds it. The empty key
 (`...#de/home:`) is the whole namespace. A flat key `"a.b"` and a nested
 `a.b` are one unit, since i18next finds either for `a.b`.
 
-A digest is the key's meaning: the decoded value, written one way. Key
+A key's forms are the keys beside it that add an underscore and more to
+its last part, as i18next names plural and context forms:
+`card.inMinutes_one` and `card.inMinutes_other` are forms of
+`card.inMinutes`, and `friend_male_one` is a form of `friend_male` and of
+`friend`. A base is a unit even when only its forms hold values, since a
+lookup names the base and the count or the context picks the form when the
+test runs: a recording at one count must still see a change to the form
+another count would show. A key whose own name holds an underscore
+(`in_store`) is also taken as a form of the part before it (`in`), which
+only makes that part's unit change more often.
+
+The unit in every language (`#*`) is for a correlator that binds a lookup
+to the key wherever it is translated, whatever language the test ran in.
+It exists while any language has the key or a form of it.
+
+A digest is the key's meaning: the decoded values, written one way. Key
 order, indentation, a trailing newline, an escape instead of the literal
 character it stands for (`é` and `é`) and moving a key within the file
 change no digest. Any change to a value does, even a space, since a test
@@ -84,11 +100,11 @@ may compare it.
 | Change | Units | Which tests can observe it (with locale-correlator) |
 |---|---|---|
 | layout, key order, escapes | none | none |
-| a value changed | that key, its parents, the whole namespace | the tests that rendered the key in that language, a fallback included |
-| a key added that nothing looks up | the new key, its parents | none; and every test whose recorded probe missed that key in that language, since a miss that now hits changes what it renders |
+| a value changed | that key, the base it is a form of, its parents, the whole namespace, each also in every language | the tests that looked up the key or its base in that language, a fallback included; with `languages: any`, in any language |
+| a key added that nothing looks up | the new key, its parents | none; and every test whose recorded probe missed that key, since a miss that now hits changes what it renders |
 | a key removed | the key goes | the tests that looked it up |
-| a plural or context variant added or removed (`_one`, `_male`) | the variant comes or goes | the tests whose probe missed or hit that variant |
-| a whole language added or removed | the language, its namespaces and keys | the tests that ran in it or fell back through it |
+| a plural or context form added or removed (`_one`, `_male`) | the form comes or goes, and its base changes | the tests that looked up the base |
+| a whole language added or removed | the language, its namespaces and keys; every key it has in every language | the tests that ran in it or fell back through it; with `languages: any`, every test that looked up one of its keys |
 
 Each row has a test: `TestWhatEachChangeDoesToTheUnits` here for the
 units, `TestWhichTestsSeeAChange` in locale-correlator for the tests.
@@ -112,13 +128,22 @@ Nothing records the following, so the units can't carry it:
 
 Measured on a repository with three catalogs (12 languages of 4 web
 namespaces, 2 console languages, 12 mail languages), 52 files, 6.8 MB:
-130,682 units (111,288 keys, 18,313 objects, 52 namespaces, 26 languages,
-3 catalogs) in 4,893 groups, a 30.7 MB answer (3.5 MB gzipped) in 0.8 s. A
-digest is 128 bits and key units carry no label, which keeps the answer to
-about 235 bytes a unit. The core's cache keys each file's set by its blob,
-so a plan asks again only about the files that changed.
+170,101 units (150,865 in one language each and 19,236 in every
+language), a 39.4 MB answer, in under a second. A digest is 128 bits and
+key units carry no label. The core's cache keys each file's set by its
+blob, and a namespace's units in every language by the blobs of its files
+in each language, so a plan asks again only about the files that changed
+and the namespaces they hold.
 
-That is about six times the 20,000 units the core assumes. In
+Sets that read the same files are answered as one set: a namespace that
+only one language has, or a catalog with one file per language, whose
+namespace in every language reads the same files as the catalog's own
+set. The core keys a set by its inputs alone, so two sets with the same
+inputs would take one place in its cache.
+
+The measurements below are from before the units in every language and the
+forms, at 130,682 units; that is about six times the 20,000 units the core
+assumes. In
 pipelinegen's planner on that tree, beside go-sbom and go-correlator for
 one Go package, a warm plan took 26.6 to 35 s, against 19.6 to 21 s
 without this pair. The planner's peak memory rose from 31 to 125 MB to

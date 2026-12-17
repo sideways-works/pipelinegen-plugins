@@ -49,6 +49,14 @@ func NSID(cat, lang, ns string) string { return LangID(cat, lang) + "/" + ns }
 // namespace.
 func KeyID(cat, lang, ns, key string) string { return NSID(cat, lang, ns) + ":" + key }
 
+// AnyLang stands in a language's place for every language of the catalog.
+const AnyLang = "*"
+
+// AnyKeyID is the unit of one key in every language of the catalog at once:
+// a change to the key in any language, or the key coming or going in one,
+// changes its digest.
+func AnyKeyID(cat, ns, key string) string { return KeyID(cat, AnyLang, ns, key) }
+
 // Group is a key unit's group: the catalog, language, namespace and the
 // key's first part, so a slice's many keys fall into few groups.
 func Group(cat, lang, ns, key string) string {

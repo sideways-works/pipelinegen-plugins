@@ -63,6 +63,7 @@ func TestIDs(t *testing.T) {
 		KeyID(cat, "de", "home", ""):           "locale:apps/web/src/locales#de/home:",
 		Group(cat, "de", "home", "a.b.c"):      "apps/web/src/locales#de/home:a",
 		KeyID("mail/locales", "de", NoNS, "x"): "locale:mail/locales#de/-:x",
+		AnyKeyID(cat, "home", "a.b_one"):       "locale:apps/web/src/locales#*/home:a.b_one",
 	} {
 		if got != want {
 			t.Errorf("got %q, want %q", got, want)
@@ -214,6 +215,55 @@ func TestClaimable(t *testing.T) {
 
 		if got != want {
 			t.Errorf("Claimable(%q) = %v, want %v", p, got, want)
+		}
+	}
+}
+
+func families(t *testing.T, src string) map[string]Node {
+	t.Helper()
+
+	top, err := Parse([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out := map[string]Node{}
+	for _, n := range Families(Nodes(top)) {
+		out[n.Key] = n
+	}
+
+	return out
+}
+
+// A base that only its forms hold is a unit, and a change to any form
+// changes it.
+func TestFamiliesCoverEveryForm(t *testing.T) {
+	base := families(t, `{"card": {"inMinutes_one": "In {{count}} minute", "inMinutes_other": "In {{count}} minutes", "in": "In"}}`)
+
+	for _, k := range []string{"card.inMinutes", "card.inMinutes_one", "card.inMinutes_other", "card.in", "card", ""} {
+		if _, ok := base[k]; !ok {
+			t.Errorf("no unit for %q", k)
+		}
+	}
+
+	other := families(t, `{"card": {"inMinutes_one": "In {{count}} minute", "inMinutes_other": "In {{count}} min", "in": "In"}}`)
+	if base["card.inMinutes"].Digest == other["card.inMinutes"].Digest {
+		t.Error("a change to the other form left the base as it was")
+	}
+
+	if base["card.inMinutes_one"].Digest != other["card.inMinutes_one"].Digest {
+		t.Error("a change to the other form moved the one form")
+	}
+
+	// card.in is a prefix of inMinutes, not a form of it
+	if base["card.in"].Digest != other["card.in"].Digest {
+		t.Error("a change to inMinutes moved card.in")
+	}
+
+	ctx := families(t, `{"friend_male_one": "a", "friend_male_other": "b", "friend": "c"}`)
+	for _, k := range []string{"friend", "friend_male", "friend_male_one"} {
+		if _, ok := ctx[k]; !ok {
+			t.Errorf("no unit for %q", k)
 		}
 	}
 }
