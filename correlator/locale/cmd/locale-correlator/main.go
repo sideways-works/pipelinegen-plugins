@@ -27,6 +27,32 @@ type config struct {
 	// Log is the file a batch's stack shares (PIPELINEGEN_LOCALE_KEYS_LOG),
 	// relative to the batch's directory; collect cuts it per slice.
 	Log string `json:"log"`
+	// Languages "any" binds a lookup to the key in every language, so a
+	// change to it in any language selects the slice.
+	Languages string `json:"languages"`
+}
+
+const languagesAny = "any"
+
+var errConfig = errors.New("config")
+
+func configOf(c map[string]any) (config, error) {
+	var cfg config
+
+	b, err := json.Marshal(c)
+	if err != nil {
+		return cfg, fmt.Errorf("config: %w", err)
+	}
+
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		return cfg, fmt.Errorf("config: %w", err)
+	}
+
+	if cfg.Languages != "" && cfg.Languages != languagesAny {
+		return cfg, fmt.Errorf("%w: languages is %q; it is \"any\" or left out", errConfig, cfg.Languages)
+	}
+
+	return cfg, nil
 }
 
 func main() {
@@ -93,7 +119,12 @@ func observeCall(in []byte) (any, error) {
 		paths = append(paths, c.Path)
 	}
 
-	ans, err := observe.Observe(req.Dirs, observe.NewCatalogs(paths))
+	cfg, err := configOf(req.Config)
+	if err != nil {
+		return nil, err
+	}
+
+	ans, err := observe.Observe(req.Dirs, observe.NewCatalogs(paths, observe.Options{Tree: req.Tree, AnyLanguage: cfg.Languages == languagesAny}))
 	if errors.Is(err, observe.ErrCantTell) {
 		return nil, fmt.Errorf("%w: %w", plugin.ErrCantTell, err)
 	}
@@ -111,19 +142,14 @@ func collectCall(in []byte, stderr io.Writer) (any, error) {
 		return nil, fmt.Errorf("reading the request: %w", err)
 	}
 
-	var cfg config
-
-	if b, err := json.Marshal(req.Config); err != nil {
-		return nil, fmt.Errorf("config: %w", err)
-	} else if err := json.Unmarshal(b, &cfg); err != nil {
-		return nil, fmt.Errorf("config: %w", err)
+	cfg, err := configOf(req.Config)
+	if err != nil {
+		return nil, err
 	}
 
 	if req.Dir == "" {
 		return nil, fmt.Errorf("%w: no dir", collect.ErrCollect)
 	}
-
-	var err error
 
 	switch req.Action {
 	case plugin.CollectSetupEnd, plugin.CollectSliceEnd:

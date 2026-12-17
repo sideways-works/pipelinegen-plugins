@@ -28,19 +28,42 @@ flowchart LR
 
 | Record | Unit it binds |
 |---|---|
-| a lookup of a key in a language and namespace, hit or miss | `locale:<catalog>#<lang>/<ns>:<key>`, which may not exist yet |
+| a lookup of a key in a language and namespace, hit or miss | `locale:<catalog>#<lang>/<ns>:<key>`, which may not exist yet; with `languages: any`, `locale:<catalog>#*/<ns>:<key>` |
 | a lookup that returned an object (`returnObjects`, a whole Go template) | the object's unit, whose digest covers everything below it |
 | a check that a namespace or a language is there | `locale:<catalog>#<lang>/<ns>`, `locale:<catalog>#<lang>` |
 | the recorder running for a catalog | `locale:<catalog>`, the catalog's own unit |
+| a module of the app running (a build with `localeModules()`) | `locale:<catalog>#*/<ns>:<key>` for each key its code names, for each catalog its page loaded |
 
 i18next asks its store for every form it tries, in order, until one holds
 a value: `key_male_one`, `key_male`, `key_one`, `key_zero`, `key`, in each
 language of the fallback chain and each namespace of `fallbackNS`, and
-again for every `$t(...)` it nests. Recording each probe records exactly
-what the rendered text depends on. A miss is an id that a later commit may
-add, and adding it selects the slice, since the miss would then hit. Keys
-built at run time (`` t(`countries.${c}`) ``) are recorded as the concrete
-keys they were.
+again for every `$t(...)` it nests. The recorder names each of those
+probes by the key the code asked for (`key`), in the language and
+namespace of the probe. The form depends on the count or the context at
+run time, so a test that ran at a count of 1 can render the `_other` form
+on another run. locale-sbom's unit of a key covers all its forms. A miss
+is an id that a later commit may add, and adding it selects the slice,
+since the miss would then hit. Keys built at run time
+(`` t(`countries.${c}`) ``) are recorded as the concrete keys they were.
+
+A recording holds only the branches a run took. A clock, a random number
+or a count can pick another branch on another run, and that branch renders
+other keys. So a recording build also names each module of the app as it
+runs, and each key a running module names in its code binds the slice too:
+
+- a quoted text shaped like a key that one of the page's catalogs holds, in
+  each namespace that holds it, or in the namespace it names (`ns:key`);
+- a key a lookup takes (`t("...")`, `exists("...")`, `i18nKey="..."`) that
+  no catalog holds yet, in every namespace, so the catalog adding it
+  selects the slice;
+- for a key built from a fixed start (`` `status.${s}` ``, `"status." + s`),
+  the object the start names (`status`), whose unit covers every key below
+  it;
+- for a key a lookup builds with no fixed object (`` t(`${doc}.title`) ``),
+  the whole namespace.
+
+These are always the units in every language. Text that only looks like a
+key binds a unit that can't change the page, so it can only add slices.
 
 The catalog's own unit says that a recorder ran for the catalog in this
 slice, and locale-sbom names it as the anchor of each claim of the
@@ -55,16 +78,20 @@ the catalog without a recorder holds none and keeps its paths.
 | Change to a catalog | Slices that run |
 |---|---|
 | layout, key order, escapes, a trailing newline | none |
-| a value changed | the slices that rendered the key in that language, a fallback through it included |
+| a value changed | the slices that looked the key up in that language, a fallback through it included, at any count or context; with `languages: any`, in any language |
 | a key added that nothing looks up | none |
 | a key added where a recorded probe missed it | those slices: the miss now hits |
 | a key removed | the slices that looked it up |
-| a plural or context variant added or removed | the slices whose probe missed or hit that variant (`zero` probed for a count of 0, `male` for that context), not every slice that used the base key |
-| a whole language added or removed | the slices that ran in it or fell back through it |
+| a plural or context form added, removed or changed | every slice that looked up the key the form belongs to, at whatever count or context it ran |
+| a whole language added or removed | the slices that ran in it or fell back through it; with `languages: any`, every slice that looked up one of its keys |
+| a key that a module's code names changed | the slices that ran the module, whichever branch they took |
 
 `TestWhichTestsSeeAChange` holds a test per row, with the probes i18next
 26.4.3 makes for each (`TestRowProbesAreI18nexts` checks them against a
-real run). pipelinegen itself also planned the rows that a key's absence
+real run), and `TestWhichTestsSeeAChangeInAnyLanguage` the rows for
+`languages: any`. The module rows are in `observe`'s
+`TestTheKeysAModuleNamesBindTheSlice` and
+`TestALookupsKeyBindsBeforeACatalogHasIt`. pipelinegen itself also planned the rows that a key's absence
 decides, with `affected` on a small repository whose slices reach the
 catalog only through their recording. A key added where a probe missed
 selected that slice alone, a key added that nothing reads selected none,
@@ -139,9 +166,12 @@ local copy. A release binary links none of it: `go tool nm <binary> | grep
 
 ### JavaScript
 
-`locale-correlator recorder <dir>` writes three files the binary carries,
-so a release stays one file: `core.mjs` (wraps a resource store),
-`vitest-setup.mjs` and `playwright.mjs`. They import nothing but Node's own
+`locale-correlator recorder <dir>` writes four files the binary carries,
+so a release stays one file: `core.mjs` (wraps a resource store and a
+translator), `vitest-setup.mjs`, `playwright.mjs` and `vite-plugin.mjs`.
+The JavaScript recorders write records of version 2, which name a key
+without its forms; this release reads no older browser or vitest
+recording (it can't tell). They import nothing but Node's own
 modules and, for vitest, the `i18next` and `vitest` the tests use.
 
 The app names its catalog in one line, which production builds compile
@@ -171,6 +201,21 @@ Tested with Vite 8.3.4 on `testdata/vite` (`check-build.sh`): the build
 without the flag passed, and the one with `VITE_PIPELINEGEN_LOCALES=1`
 failed, naming its chunk.
 
+The recording build also takes `localeModules()` from `vite-plugin.mjs`,
+which names each module of the tree as it runs. It adds one line after the
+module's code, so no position moves and the build's source maps, which
+other correlators read, stay as they are (`check-map.mjs` checks that a
+lookup still maps to its line):
+
+```ts
+import { localeModules } from "./recorder/vite-plugin.mjs";
+
+plugins: [react(), ...(process.env.VITE_PIPELINEGEN_LOCALES ? [localeModules({ root: repoRoot })] : [])],
+```
+
+A build without it records lookups alone, and its slices miss the keys of
+branches they didn't take.
+
 Playwright: wrap the repository's `test` and give the fixture the apps'
 origins:
 
@@ -180,8 +225,12 @@ const test = withLocaleKeys(base, { out: process.env.E2E_LOCALE_OUT, root: proce
 
 The init script defines the hook in every page before the app's code runs,
 and sends each new record to the test process as it happens, so a
-navigation loses nothing. After each test the fixture writes one file into
-`<out>/<spec file>/`. When a top-level document or frame whose address
+navigation loses nothing. The fixture records every context of the
+browser, the test's own and those a test opens itself with
+`browser.newContext()`. After each test, whether it used the test's own
+context or not, it makes a round trip through each open page of every such
+context, so the records those pages sent arrive before it writes one file
+into `<out>/<spec file>/`, and none count to the next test. When a top-level document or frame whose address
 matches `expect` hasn't called the hook by its load event, the app was
 built without the flag, and the spec can't tell.
 
@@ -208,6 +257,7 @@ it is recorded again:
 - a file without the recorder's header, of another version, or cut short
   (no whole last line; a JavaScript file without its end line);
 - a page that loaded the app without the hook;
+- a module a recording names that the tree lacks, or one outside it;
 - a vitest bundle that matches no catalog file but shares keys with one;
 - a record naming a catalog that holds no file the plugin claims, or one
   outside the tree;
@@ -246,12 +296,14 @@ plugins:
       - name: locale
         kind: sbom
         path: sbom/locale
-        release: {version: v0.4.0, sums: …}
+        release: {version: v0.5.0, sums: …}
       - name: locale-uses
         kind: correlator
         path: correlator/locale
-        release: {version: v0.4.0, sums: …}
-        config: {log: locale-keys.log}   # a stack's shared log, if it has one
+        release: {version: v0.5.0, sums: …}
+        config:
+          log: locale-keys.log   # a stack's shared log, if it has one
+          languages: any         # a change in any language selects the slices that looked the key up
 ```
 
 List `locale-uses` in the `correlators` of every recorded suite whose tests
@@ -338,7 +390,16 @@ README describes locale-correlator as it is on `main`.
   whose spec can't tell;
 - the conformance kit on `testdata/kit` with pipelinegen built from main,
   both record modes (a slice's own files, and a stack with a shared log);
-- a golden `observe` answer and a determinism test.
+- a golden `observe` answer and a determinism test;
+- the keys modules name: literal keys, a branch a clock or a random number
+  picks, a key a lookup takes before a catalog has it, a fixed start, a key
+  built from nothing fixed, a key with its namespace, a module the tree
+  lacks;
+- the Playwright fixture with a spec that opens its own context and leaves
+  it open, and the spec after it, which holds none of its lookups;
+- the Vite plugin on `testdata/vite`: the recording build names its module,
+  and a lookup in it still maps to its line (a plugin that put the line
+  first failed that check).
 
 On a copy of an adopter's tree (its Go mail package, 24 test files once
 the lookups are routed through four functions, a guard test added and the

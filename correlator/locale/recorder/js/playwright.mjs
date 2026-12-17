@@ -9,6 +9,10 @@
 //
 // A document matching `expect` that never called the hook by its load event
 // was built without the flag, and the slice can't tell.
+//
+// A build with vite-plugin.mjs's localeModules() also names each of its
+// modules as it runs, through __pipelinegenLocalesModule, so the keys a
+// module names in its code bind the slice too, whichever branch ran.
 import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { join, posix, relative, resolve, sep } from "node:path";
 import { localeKeysCore } from "./core.mjs";
@@ -23,6 +27,7 @@ function initScript(expect) {
   const core = (${localeKeysCore.toString()})(send);
   let called = false;
   globalThis.__pipelinegenLocales = (i18n, catalog) => { called = true; core.install(i18n, catalog); };
+  globalThis.__pipelinegenLocalesModule = (path) => core.module(path);
   const expect = ${JSON.stringify(expect)}.map((s) => new RegExp(s));
   addEventListener("load", () => {
     if (!called && expect.some((re) => re.test(location.href)))
@@ -36,14 +41,18 @@ class Recorder {
     this.opt = opt;
     this.records = [];
     this.seen = new Set();
-    this.contexts = new WeakSet();
+    // every context a test opened, its own and any it made itself
+    this.contexts = new Set();
+    this.bound = new WeakSet();
     this.parts = 0;
     this.script = initScript((opt.expect ?? []).map((e) => (e instanceof RegExp ? e.source : String(e))));
   }
 
   async track(context) {
-    if (this.contexts.has(context)) return;
+    if (this.bound.has(context)) return;
+    this.bound.add(context);
     this.contexts.add(context);
+    context.on("close", () => this.contexts.delete(context));
     await context.exposeBinding(BINDING, (_source, r) => {
       const s = JSON.stringify(r);
       if (this.seen.has(s)) return;
@@ -53,14 +62,21 @@ class Recorder {
     await context.addInitScript({ content: this.script });
   }
 
+  /**
+   * A round trip through each open page of every context the test used
+   * delivers the records it sent before, so none count to the next test.
+   */
+  async flush() {
+    for (const c of this.contexts) for (const p of c.pages()) await p.evaluate(() => 0).catch(() => {});
+  }
+
   /** Writes what the test's pages recorded as one file of the spec file's directory. */
-  async write(context, file) {
-    // a round trip through each page delivers the records it sent before
-    for (const p of context?.pages() ?? []) await p.evaluate(() => 0).catch(() => {});
+  async write(file) {
+    await this.flush();
     const slice = relative(resolve(this.opt.root), file).split(sep).join(posix.sep);
     const dir = join(this.opt.out, slice);
     mkdirSync(dir, { recursive: true });
-    const head = { recorder: "locale-keys", version: 1, runtime: "browser", pid: process.pid };
+    const head = { recorder: "locale-keys", version: 2, runtime: "browser", pid: process.pid };
     const lines = [head, ...this.records, { end: true }].map((r) => JSON.stringify(r));
     for (;;) {
       this.parts++;
@@ -108,10 +124,20 @@ export function withLocaleKeys(base, opt) {
       },
       { scope: "worker" },
     ],
-    context: async ({ context, _localeKeys }, use, info) => {
+    context: async ({ context, _localeKeys }, use) => {
       await _localeKeys?.track(context);
       await use(context);
-      await _localeKeys?.write(context, info.file);
+      // before Playwright closes it
+      await _localeKeys?.flush();
     },
+    // every test writes its file, also one that opened its contexts itself
+    // and never used the test's own
+    _localeKeysTest: [
+      async ({ _localeKeys }, use, info) => {
+        await use(undefined);
+        await _localeKeys?.write(info.file);
+      },
+      { auto: true },
+    ],
   });
 }

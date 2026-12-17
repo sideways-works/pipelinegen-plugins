@@ -10,6 +10,7 @@
 //	{"c": catalog, "l": lang, "n": ns, "k": key}     a lookup of a key, hit or miss
 //	{"f": file, "k": key}                            a lookup in the namespace a catalog file holds
 //	{"f": file, "has": true}                         a check that the file's namespace is there
+//	{"m": module}                                    a module of the app ran (its path in the tree)
 //	{"cant": reason}                                 the recorder couldn't tell
 package observe
 
@@ -61,6 +62,7 @@ type Record struct {
 	Has     bool    `json:"has,omitempty"`
 	IsLang  bool    `json:"lang,omitempty"`
 	Load    bool    `json:"load,omitempty"`
+	Module  string  `json:"m,omitempty"`
 	Cant    string  `json:"cant,omitempty"`
 	End     bool    `json:"end,omitempty"`
 }
@@ -78,12 +80,25 @@ type Catalogs struct {
 	known    bool
 	nsLayout map[string]bool
 	files    map[string]catalog.File
+	// tree is where the modules a recording names and the catalogs are read
+	tree string
+	// anyLang names a key's unit in every language instead of the
+	// language the lookup was in
+	anyLang bool
+	keys    keyIndex
+}
+
+// Options say where the tree is and how lookups are named.
+type Options struct {
+	Tree string
+	// AnyLanguage binds a lookup to the key in every language.
+	AnyLanguage bool
 }
 
 // NewCatalogs reads the claimed paths. With none at all (a core that
 // passes no claims) every catalog a recording names is taken as it is.
-func NewCatalogs(paths []string) Catalogs {
-	c := Catalogs{known: len(paths) > 0, nsLayout: map[string]bool{}, files: map[string]catalog.File{}}
+func NewCatalogs(paths []string, o Options) *Catalogs {
+	c := &Catalogs{known: len(paths) > 0, nsLayout: map[string]bool{}, files: map[string]catalog.File{}, tree: o.Tree, anyLang: o.AnyLanguage}
 
 	for _, p := range paths {
 		f, ok := catalog.Locate(p)
@@ -100,7 +115,7 @@ func NewCatalogs(paths []string) Catalogs {
 
 // Observe reads the setup's directory (dirs[0], which may be missing) and
 // the slice's parts.
-func Observe(dirs []string, cats Catalogs) (Answer, error) {
+func Observe(dirs []string, cats *Catalogs) (Answer, error) {
 	if len(dirs) < 2 {
 		return Answer{}, fmt.Errorf("%w: no part of the slice was named", ErrCantTell)
 	}
@@ -158,7 +173,7 @@ func isCatalog(id string) bool { return !strings.Contains(id, "#") }
 // readDir reads one directory's files, and those of its numbered parts.
 // A slice's directory without a recorder's file is no evidence: can't
 // tell. The setup's may be missing or empty.
-func readDir(dir string, cats Catalogs, setup bool) (map[string]bool, error) {
+func readDir(dir string, cats *Catalogs, setup bool) (map[string]bool, error) {
 	files, err := filesIn(dir)
 	if err != nil {
 		return nil, err
@@ -219,7 +234,7 @@ func filesIn(dir string) ([]string, error) {
 	return out, nil
 }
 
-func readFile(name string, cats Catalogs, ids map[string]bool) error {
+func readFile(name string, cats *Catalogs, ids map[string]bool) error {
 	b, err := os.ReadFile(name) //nolint:gosec // a recording the batch left
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrUnreadable, err)
@@ -232,49 +247,19 @@ func readFile(name string, cats Catalogs, ids map[string]bool) error {
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 
-	var (
-		h     Header
-		first = true
-		ended bool
-	)
+	if !sc.Scan() {
+		return fmt.Errorf("%w: %s has no recorder's header", ErrCantTell, name)
+	}
+
+	h, err := header(sc.Bytes(), name)
+	if err != nil {
+		return err
+	}
+
+	f := fileRecords{loaded: map[string]bool{}}
 
 	for sc.Scan() {
-		line := sc.Bytes()
-
-		if first {
-			first = false
-
-			if err := json.Unmarshal(line, &h); err != nil || h.Recorder != "locale-keys" {
-				return fmt.Errorf("%w: %s has no recorder's header", ErrCantTell, name)
-			}
-
-			if h.Version != 1 {
-				return fmt.Errorf("%w: %s is of version %d, which this plugin doesn't read", ErrCantTell, name, h.Version)
-			}
-
-			continue
-		}
-
-		var r Record
-		if err := json.Unmarshal(line, &r); err != nil {
-			return fmt.Errorf("%w: %s: %w", ErrUnreadable, name, err)
-		}
-
-		if ended {
-			return fmt.Errorf("%w: %s has lines after its end", ErrUnreadable, name)
-		}
-
-		if r.End {
-			ended = true
-
-			continue
-		}
-
-		if r.Cant != "" {
-			return fmt.Errorf("%w: %s", ErrCantTell, r.Cant)
-		}
-
-		if err := cats.add(r, ids); err != nil {
+		if err := f.line(sc.Bytes(), cats, ids); err != nil {
 			return fmt.Errorf("%w (%s)", err, name)
 		}
 	}
@@ -283,17 +268,79 @@ func readFile(name string, cats Catalogs, ids map[string]bool) error {
 		return fmt.Errorf("%w: %s: %w", ErrUnreadable, name, err)
 	}
 
-	if (h.Runtime == RuntimeVitest || h.Runtime == RuntimeBrowser) && !ended {
+	if (h.Runtime == RuntimeVitest || h.Runtime == RuntimeBrowser) && !f.ended {
 		return fmt.Errorf("%w: %s was cut short (no end line)", ErrCantTell, name)
+	}
+
+	// a module's code may render keys of the catalogs its page loaded that
+	// this run's branches didn't look up
+	for _, m := range f.modules {
+		if err := cats.staticKeys(m, f.loaded, ids); err != nil {
+			return fmt.Errorf("%w (%s)", err, name)
+		}
 	}
 
 	return nil
 }
 
+func header(line []byte, name string) (Header, error) {
+	var h Header
+	if err := json.Unmarshal(line, &h); err != nil || h.Recorder != "locale-keys" {
+		return h, fmt.Errorf("%w: %s has no recorder's header", ErrCantTell, name)
+	}
+
+	if want := versions[h.Runtime]; h.Version != want {
+		return h, fmt.Errorf("%w: %s is of version %d, which this plugin doesn't read", ErrCantTell, name, h.Version)
+	}
+
+	return h, nil
+}
+
+// fileRecords is what one recording file holds besides its lookups: the
+// catalogs its recorder ran for and the modules that ran.
+type fileRecords struct {
+	ended   bool
+	loaded  map[string]bool
+	modules []string
+}
+
+func (f *fileRecords) line(line []byte, cats *Catalogs, ids map[string]bool) error {
+	var r Record
+	if err := json.Unmarshal(line, &r); err != nil {
+		return fmt.Errorf("%w: %w", ErrUnreadable, err)
+	}
+
+	switch {
+	case f.ended:
+		return fmt.Errorf("%w: lines after the end", ErrUnreadable)
+	case r.End:
+		f.ended = true
+
+		return nil
+	case r.Cant != "":
+		return fmt.Errorf("%w: %s", ErrCantTell, r.Cant)
+	case r.Module != "":
+		f.modules = append(f.modules, r.Module)
+
+		return nil
+	}
+
+	if r.Load && r.Catalog != "" {
+		f.loaded[r.Catalog] = true
+	}
+
+	return cats.add(r, ids)
+}
+
+// versions are the record versions this plugin reads, by runtime: the
+// JavaScript recorders name a key's plural and context forms by the key
+// itself since version 2, and the Go recorder makes no such lookup.
+var versions = map[string]int{RuntimeGo: 1, RuntimeCollect: 1, RuntimeVitest: 2, RuntimeBrowser: 2}
+
 // name is the catalog, language and namespace a record looked in; an
 // empty catalog for a JSON file no claim names, whose paths to a slice
 // stay as they are, so a recording of it narrows nothing.
-func (c Catalogs) name(r Record) (cat, lang, ns string, err error) {
+func (c *Catalogs) name(r Record) (cat, lang, ns string, err error) {
 	switch {
 	case r.File != "":
 		f, claimed := c.files[r.File]
@@ -324,7 +371,7 @@ func (c Catalogs) name(r Record) (cat, lang, ns string, err error) {
 	return r.Catalog, r.Lang, ns, nil
 }
 
-func (c Catalogs) add(r Record, ids map[string]bool) error {
+func (c *Catalogs) add(r Record, ids map[string]bool) error {
 	cat, lang, ns, err := c.name(r)
 	if err != nil || cat == "" {
 		return err
@@ -338,6 +385,8 @@ func (c Catalogs) add(r Record, ids map[string]bool) error {
 		ids[catalog.LangID(cat, lang)] = true
 	case r.Has:
 		ids[catalog.NSID(cat, lang, ns)] = true
+	case r.Key != nil && c.anyLang:
+		ids[catalog.AnyKeyID(cat, ns, *r.Key)] = true
 	case r.Key != nil:
 		ids[catalog.KeyID(cat, lang, ns, *r.Key)] = true
 	default:

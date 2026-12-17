@@ -222,16 +222,14 @@ func TestVitestSetup(t *testing.T) {
 	want := []string{
 		"locale:app/locales",
 		"locale:app/locales#de/home",
-		"locale:app/locales#de/home:cart.items_other",
+		"locale:app/locales#de/home:cart.items",
 		"locale:app/locales#de/home:greeting",
-		"locale:app/locales#de/home:greeting_male",
 		"locale:app/locales#de/home:nothing.here",
 		"locale:app/locales#de/home:steps",
 		"locale:app/locales#de/home:steps.0",
 		"locale:app/locales#de/home:steps.1",
 		"locale:app/locales#de/home:title",
 		"locale:app/locales#en/home:greeting",
-		"locale:app/locales#en/home:greeting_male",
 		"locale:app/locales#en/home:nothing.here",
 	}
 	if !slices.Equal(got, want) {
@@ -304,7 +302,7 @@ func TestPlaywrightFixture(t *testing.T) {
 	}
 
 	for _, id := range []string{
-		"locale:app/locales", "locale:app/locales#de/home:title", "locale:app/locales#de/home:cart.items_one",
+		"locale:app/locales", "locale:app/locales#de/home:title", "locale:app/locales#de/home:cart.items",
 		"locale:app/locales#de/home:greeting", "locale:app/locales#en/home:greeting", "locale:app/locales#en/home:title",
 	} {
 		if !slices.Contains(got, id) {
@@ -315,6 +313,30 @@ func TestPlaywrightFixture(t *testing.T) {
 	_, code, stderr = collectAndObserve(t, w, filepath.Join(w, "coverage", "e2e", "plain.spec.mjs"), claimed)
 	if code != plugin.ExitCantTell || !strings.Contains(stderr, "without the recorder") {
 		t.Errorf("the page without the hook: exit %d: %s", code, stderr)
+	}
+
+	// a context the spec opened itself and left open: its lookups and the
+	// keys its module names count to that spec, not to the next
+	got, code, stderr = collectAndObserve(t, w, filepath.Join(w, "coverage", "e2e", "second.spec.mjs"), claimed)
+	if code != 0 {
+		t.Fatalf("second: exit %d: %s", code, stderr)
+	}
+
+	for _, id := range []string{"locale:app/locales#de/home:title", "locale:app/locales#*/home:steps", "locale:app/locales#*/home:title"} {
+		if !slices.Contains(got, id) {
+			t.Errorf("second: no %s in %v", id, got)
+		}
+	}
+
+	got, code, stderr = collectAndObserve(t, w, filepath.Join(w, "coverage", "e2e", "third.spec.mjs"), claimed)
+	if code != 0 {
+		t.Fatalf("third: exit %d: %s", code, stderr)
+	}
+
+	for _, id := range got {
+		if strings.Contains(id, "#de/") || strings.Contains(id, "#*/") {
+			t.Errorf("third holds %s, which the spec before it looked up", id)
+		}
 	}
 }
 
@@ -341,6 +363,19 @@ func TestKit(t *testing.T) {
 	}
 
 	t.Logf("%s", out)
+}
+
+// The Vite plugin names each module of a recording build without moving
+// a position of its code: the build's source map still holds.
+func TestRecordingBuildNamesItsModules(t *testing.T) {
+	w := jsWork(t, "vite")
+
+	if _, err := os.Stat(filepath.Join(w, "node_modules", "vite")); err != nil {
+		t.Skip("no vite in LOCALE_NODE_MODULES")
+	}
+
+	node(t, w, []string{"VITE_PIPELINEGEN_LOCALES=1"}, "node_modules/vite/bin/vite.js", "build", "--outDir", "dist-test")
+	node(t, w, nil, "check-map.mjs", filepath.Join(w, "dist-test"))
 }
 
 func TestProductionBuildHoldsNoHook(t *testing.T) {

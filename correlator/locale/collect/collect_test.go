@@ -13,7 +13,7 @@ import (
 	"github.com/sideways-works/pipelinegen-plugins/correlator/locale/observe"
 )
 
-var cats = observe.NewCatalogs([]string{"mail/locales/en.json", "mail/locales/de.json"})
+var cats = observe.NewCatalogs([]string{"mail/locales/en.json", "mail/locales/de.json"}, observe.Options{})
 
 func appendLog(t *testing.T, log string, lines ...string) {
 	t.Helper()

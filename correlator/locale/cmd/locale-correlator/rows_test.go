@@ -16,7 +16,7 @@ import (
 
 // rowProbes are the records each slice of testdata/rows leaves, as i18next 26
 // makes them; TestRowProbesAreI18nexts checks the vitest ones against a real
-// run.
+// run. A plural or context form is recorded as the key the code named.
 var rowProbes = map[string][]string{
 	"title-de": {
 		`{"f":"app/locales/de/home.json","has":true}`,
@@ -29,18 +29,16 @@ var rowProbes = map[string][]string{
 	},
 	"greeting-male-de": {
 		`{"f":"app/locales/de/home.json","has":true}`,
-		`{"f":"app/locales/de/home.json","k":"greeting_male"}`,
 		`{"f":"app/locales/de/home.json","k":"greeting"}`,
-		`{"f":"app/locales/en/home.json","k":"greeting_male"}`,
+		`{"f":"app/locales/en/home.json","k":"greeting"}`,
 	},
 	"one-en": {
 		`{"f":"app/locales/en/home.json","has":true}`,
-		`{"f":"app/locales/en/home.json","k":"cart.items_one"}`,
+		`{"f":"app/locales/en/home.json","k":"cart.items"}`,
 	},
 	"zero-en": {
 		`{"f":"app/locales/en/home.json","has":true}`,
-		`{"f":"app/locales/en/home.json","k":"cart.items_zero"}`,
-		`{"f":"app/locales/en/home.json","k":"cart.items_other"}`,
+		`{"f":"app/locales/en/home.json","k":"cart.items"}`,
 	},
 	"title-fr": {
 		`{"c":"app/locales","load":true}`,
@@ -57,6 +55,7 @@ func treeUnits(t *testing.T, root string) map[string]string {
 	t.Helper()
 
 	out := map[string]string{}
+	everyLang := map[string][]string{}
 
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -87,14 +86,23 @@ func treeUnits(t *testing.T, root string) map[string]string {
 		out[catalog.LangID(f.Catalog, f.Lang)] = catalog.PresentDigest()
 		out[catalog.NSID(f.Catalog, f.Lang, f.NS)] = catalog.PresentDigest()
 
-		for _, n := range catalog.Nodes(top) {
+		for _, n := range catalog.Families(catalog.Nodes(top)) {
 			out[catalog.KeyID(f.Catalog, f.Lang, f.NS, n.Key)] = n.Digest
+			// the key in every language, as locale-sbom digests it: every
+			// language's digest of it
+			every := catalog.AnyKeyID(f.Catalog, f.NS, n.Key)
+			everyLang[every] = append(everyLang[every], f.Lang+"\t"+n.Digest)
 		}
 
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	for id, lines := range everyLang {
+		slices.Sort(lines)
+		out[id] = strings.Join(lines, "\n")
 	}
 
 	return out
@@ -174,12 +182,12 @@ func TestWhichTestsSeeAChange(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		text := `{"recorder":"locale-keys","version":1,"runtime":"vitest"}` + "\n" + strings.Join(lines, "\n") + "\n" + `{"end":true}` + "\n"
+		text := `{"recorder":"locale-keys","version":2,"runtime":"vitest"}` + "\n" + strings.Join(lines, "\n") + "\n" + `{"end":true}` + "\n"
 		if err := os.WriteFile(filepath.Join(dir, "locale-keys.vitest-1-1.jsonl"), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 
-		ans, err := observe.Observe([]string{filepath.Join(rec, "_setup"), dir}, observe.NewCatalogs(claimed))
+		ans, err := observe.Observe([]string{filepath.Join(rec, "_setup"), dir}, observe.NewCatalogs(claimed, observe.Options{}))
 		if err != nil {
 			t.Fatalf("%s: %v", slice, err)
 		}
@@ -201,27 +209,30 @@ func TestWhichTestsSeeAChange(t *testing.T) {
 		{"a changed value: the tests that rendered it in that language", de,
 			`{"title": "Willkommen!", "cart": {"items_one": "{{count}} Ticket", "items_other": "{{count}} Tickets"}}`,
 			[]string{"title-de"}},
-		{"a changed value: fallback included", en,
+		{"a changed value: fallback included, and every form's lookup", en,
 			`{"title": "Welcome", "greeting": "Hi", "greeting_male": "Hello, sir", "cart": {"items_one": "{{count}} ticket", "items_other": "{{count}} tickets"}}`,
-			[]string{"greeting-de"}},
+			[]string{"greeting-de", "greeting-male-de"}},
 		{"a key added that nothing looks up: none", en,
 			`{"title": "Welcome", "intro": "Hi", "greeting": "Hello", "greeting_male": "Hello, sir", "cart": {"items_one": "{{count}} ticket", "items_other": "{{count}} tickets"}}`,
 			nil},
 		{"a key added where a probe missed it: those slices", de,
 			`{"title": "Willkommen", "greeting": "Hallo", "cart": {"items_one": "{{count}} Ticket", "items_other": "{{count}} Tickets"}}`,
 			[]string{"greeting-de", "greeting-male-de"}},
-		{"a key removed: the tests that looked it up", en,
+		{"a plural form removed: the tests that looked up its key, at any count", en,
 			`{"title": "Welcome", "greeting": "Hello", "greeting_male": "Hello, sir", "cart": {"items_other": "{{count}} tickets"}}`,
-			[]string{"one-en"}},
-		{"a plural variant added: the tests whose probe missed it", en,
+			[]string{"one-en", "zero-en"}},
+		{"a plural form added: the tests that looked up its key, at any count", en,
 			`{"title": "Welcome", "greeting": "Hello", "greeting_male": "Hello, sir", "cart": {"items_zero": "No tickets", "items_one": "{{count}} ticket", "items_other": "{{count}} tickets"}}`,
-			[]string{"zero-en"}},
-		{"a context variant added: the tests whose probe missed it", de,
+			[]string{"one-en", "zero-en"}},
+		{"a plural form changed: the tests that looked up its key, at any count", en,
+			`{"title": "Welcome", "greeting": "Hello", "greeting_male": "Hello, sir", "cart": {"items_one": "{{count}} ticket", "items_other": "{{count}} seats"}}`,
+			[]string{"one-en", "zero-en"}},
+		{"a context form added: the tests that looked up its key, in any context", de,
 			`{"title": "Willkommen", "greeting_male": "Hallo, Herr", "cart": {"items_one": "{{count}} Ticket", "items_other": "{{count}} Tickets"}}`,
-			[]string{"greeting-male-de"}},
-		{"a context variant removed: the tests that looked it up", en,
+			[]string{"greeting-de", "greeting-male-de"}},
+		{"a context form removed: the tests that looked up its key, in any context", en,
 			`{"title": "Welcome", "greeting": "Hello", "cart": {"items_one": "{{count}} ticket", "items_other": "{{count}} tickets"}}`,
-			[]string{"greeting-male-de"}},
+			[]string{"greeting-de", "greeting-male-de"}},
 		{"a whole language added: the tests that ran in it", fr,
 			`{"title": "Bienvenue"}`,
 			[]string{"title-fr"}},
@@ -264,4 +275,72 @@ func changedIDs(before, after map[string]string) []string {
 	}
 
 	return out
+}
+
+// With languages: any, a change in one language selects every test that
+// looked the key up, in whatever language it ran.
+func TestWhichTestsSeeAChangeInAnyLanguage(t *testing.T) {
+	base := filepath.Join("..", "..", "testdata", "rows")
+	rec := t.TempDir()
+	touched := map[string][]string{}
+	claimed := []string{"app/locales/en/home.json", "app/locales/de/home.json"}
+
+	for slice, lines := range rowProbes {
+		dir := filepath.Join(rec, slice)
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			t.Fatal(err)
+		}
+
+		text := `{"recorder":"locale-keys","version":2,"runtime":"vitest"}` + "\n" + strings.Join(lines, "\n") + "\n" + `{"end":true}` + "\n"
+		if err := os.WriteFile(filepath.Join(dir, "locale-keys.vitest-1-1.jsonl"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		ans, err := observe.Observe([]string{filepath.Join(rec, "_setup"), dir}, observe.NewCatalogs(claimed, observe.Options{AnyLanguage: true}))
+		if err != nil {
+			t.Fatalf("%s: %v", slice, err)
+		}
+
+		touched[slice] = ans.Touched
+	}
+
+	rows := []struct {
+		row  string
+		path string
+		text string
+		want []string
+	}{
+		{"a German value changed: English and French lookups of it too", "app/locales/de/home.json",
+			`{"title": "Willkommen!", "cart": {"items_one": "{{count}} Ticket", "items_other": "{{count}} Tickets"}}`,
+			[]string{"title-de", "title-fr"}},
+		{"a German plural form changed: every lookup of its key", "app/locales/de/home.json",
+			`{"title": "Willkommen", "cart": {"items_one": "{{count}} Ticket", "items_other": "{{count}} Plätze"}}`,
+			[]string{"one-en", "zero-en"}},
+		{"a whole language added: every lookup of one of its keys", "app/locales/fr/home.json",
+			`{"title": "Bienvenue"}`,
+			[]string{"title-de", "title-fr"}},
+		{"layout only: nothing", "app/locales/de/home.json",
+			`{"cart": {"items_other": "{{count}} Tickets", "items_one": "{{count}} Ticket"}, "title": "Willkommen"}`,
+			nil},
+	}
+
+	for _, r := range rows {
+		t.Run(r.row, func(t *testing.T) {
+			tree := copyTree(t, base)
+			before := treeUnits(t, tree)
+
+			if err := os.MkdirAll(filepath.Join(tree, filepath.Dir(r.path)), 0o750); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := os.WriteFile(filepath.Join(tree, r.path), []byte(r.text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			got := selected(before, treeUnits(t, tree), touched)
+			if !slices.Equal(got, r.want) {
+				t.Errorf("selected %v, want %v (changed units: %v)", got, r.want, changedIDs(before, treeUnits(t, tree)))
+			}
+		})
+	}
 }

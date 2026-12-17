@@ -30,7 +30,7 @@ if (out) {
     const slice = relative(state.root, file).split(sep).join(posix.sep);
     const dir = join(out, slice);
     mkdirSync(dir, { recursive: true });
-    const head = { recorder: "locale-keys", version: 1, runtime: "vitest", pid: process.pid };
+    const head = { recorder: "locale-keys", version: 2, runtime: "vitest", pid: process.pid };
     const lines = [head, ...state.records, { end: true }].map((r) => JSON.stringify(r));
     for (;;) {
       state.parts++;
@@ -88,6 +88,7 @@ function setUp() {
     if (proto[WRAPPED]) return;
     proto[WRAPPED] = true;
     core.wrap(proto, targets);
+    if (probe.translator) core.wrapTranslator(Object.getPrototypeOf(probe.translator));
     const add = proto.addResourceBundle;
     proto.addResourceBundle = function (lng, ns, resources) {
       // a bundle added to one already there holds both files' keys

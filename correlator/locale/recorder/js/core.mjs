@@ -13,6 +13,21 @@ export function localeKeysCore(sink) {
   };
   const patched = new WeakSet();
 
+  // the keys a translator is resolving, innermost last: a probe of one of
+  // their plural or context forms is recorded as the key itself, since the
+  // count or the context, not the code, picks the form
+  const resolving = [];
+  const baseOf = (k) => {
+    const top = resolving[resolving.length - 1];
+    if (!top || typeof k !== "string") return k;
+    let best;
+    for (const b of top.keys) {
+      if (k !== b && !top.seps.some((s) => k.startsWith(b + s))) continue;
+      if (best === undefined || b.length > best.length) best = b;
+    }
+    return best ?? k;
+  };
+
   // a key's parts joined by dots, as locale-sbom names a key
   const norm = (key, sep) => {
     if (Array.isArray(key)) return key.map(String).join(".");
@@ -44,7 +59,7 @@ export function localeKeysCore(sink) {
       }
       const k = norm(key, sep);
       if (k === null) put({ cant: `a lookup with a key of type ${typeof key}` });
-      else put({ ...t, k });
+      else put({ ...t, k: baseOf(k) });
     }
   };
 
@@ -89,6 +104,53 @@ export function localeKeysCore(sink) {
     }
   };
 
+  // wraps a translator's resolve, which tries each form of each key it is
+  // given; the keys are named as the store's probes name them: no
+  // namespace prefix, parts joined by dots
+  const wrapTranslator = (tr) => {
+    if (!tr || patched.has(tr) || typeof tr.resolve !== "function") return;
+    patched.add(tr);
+    const resolve = tr.resolve;
+    tr.resolve = function (keys, opt) {
+      const o = { ...(this.options || {}), ...(opt || {}) };
+      const nsSep = o.nsSeparator === undefined ? ":" : o.nsSeparator;
+      const list = [];
+      for (const k of Array.isArray(keys) ? keys : [keys]) {
+        if (typeof k !== "string") continue;
+        let key = k;
+        if (typeof nsSep === "string" && nsSep !== "" && key.includes(nsSep)) key = key.slice(key.indexOf(nsSep) + nsSep.length);
+        const n = norm(key, o.keySeparator);
+        if (n !== null) list.push(n);
+      }
+      const seps = [...new Set([o.pluralSeparator ?? "_", o.contextSeparator ?? "_"])].filter((s) => typeof s === "string" && s !== "");
+      resolving.push({ keys: list, seps });
+      try {
+        return resolve.apply(this, arguments);
+      } finally {
+        resolving.pop();
+      }
+    };
+  };
+
+  // assigned(obj, name, then): calls then with obj[name] now and whenever
+  // it is assigned again (init assigns the store and the translator)
+  const assigned = (obj, name, then) => {
+    if (obj[name]) {
+      then(obj[name]);
+      return;
+    }
+    let v;
+    Object.defineProperty(obj, name, {
+      configurable: true,
+      enumerable: true,
+      get: () => v,
+      set: (x) => {
+        v = x;
+        if (x) then(x);
+      },
+    });
+  };
+
   // install(i18n, catalog): every lookup of this instance is one of the
   // catalog's (its directory from the repository's root), each language
   // and namespace named as the catalog's files are
@@ -99,24 +161,17 @@ export function localeKeysCore(sink) {
     }
     put({ c: catalog, load: true });
     const targets = (_store, lng, ns) => [{ c: catalog, l: lng, n: ns }];
-    if (i18n.store) {
-      wrap(i18n.store, targets);
-      return;
-    }
-    // init assigns the store: wrap it then, before the first lookup
-    let store;
-    Object.defineProperty(i18n, "store", {
-      configurable: true,
-      enumerable: true,
-      get: () => store,
-      set: (s) => {
-        store = s;
-        if (s) wrap(s, targets);
-      },
-    });
+    // init assigns both: wrap them then, before the first lookup
+    assigned(i18n, "store", (s) => wrap(s, targets));
+    assigned(i18n, "translator", wrapTranslator);
+  };
+
+  // a module of the app ran in the page (a build that marks its modules)
+  const module = (path) => {
+    if (typeof path === "string" && path !== "") put({ m: path });
   };
 
   const reset = () => seen.clear();
 
-  return { install, wrap, put, reset };
+  return { install, wrap, wrapTranslator, module, put, reset };
 }

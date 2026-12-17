@@ -11,7 +11,7 @@ import (
 
 const (
 	goHead     = `{"recorder":"locale-keys","version":1,"runtime":"go","pid":7}`
-	vitestHead = `{"recorder":"locale-keys","version":1,"runtime":"vitest","pid":7}`
+	vitestHead = `{"recorder":"locale-keys","version":2,"runtime":"vitest","pid":7}`
 	end        = `{"end":true}`
 )
 
@@ -36,7 +36,7 @@ func part(t *testing.T, dir, name string, lines ...string) {
 func observe(t *testing.T, dirs ...string) (Answer, error) {
 	t.Helper()
 
-	return Observe(dirs, NewCatalogs(claimed))
+	return Observe(dirs, NewCatalogs(claimed, Options{}))
 }
 
 func TestGoLookupsBecomeUnits(t *testing.T) {
@@ -148,7 +148,7 @@ func TestCantTell(t *testing.T) {
 		},
 		"the recorder couldn't tell": func(t *testing.T, dir string) {
 			t.Helper()
-			part(t, dir, "locale-keys.browser-1-1.jsonl", `{"recorder":"locale-keys","version":1,"runtime":"browser"}`,
+			part(t, dir, "locale-keys.browser-1-1.jsonl", `{"recorder":"locale-keys","version":2,"runtime":"browser"}`,
 				`{"cant":"the page http://app/ loaded the app without the recorder"}`, end)
 		},
 		"a catalog no claim names": func(t *testing.T, dir string) {
@@ -216,7 +216,7 @@ func TestForeignTreeCantTell(t *testing.T) {
 	d := t.TempDir()
 	part(t, filepath.Join(d, "s"), "locale-keys.go-1-1.jsonl", goHead, `{"c":"mail/locales","l":"de","n":"","k":"a"}`)
 
-	_, err := Observe([]string{filepath.Join(d, "setup"), filepath.Join(d, "s")}, NewCatalogs([]string{"other/locales/en.json"}))
+	_, err := Observe([]string{filepath.Join(d, "setup"), filepath.Join(d, "s")}, NewCatalogs([]string{"other/locales/en.json"}, Options{}))
 	if !errors.Is(err, ErrCantTell) {
 		t.Errorf("got %v", err)
 	}
