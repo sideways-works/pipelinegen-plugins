@@ -12,6 +12,7 @@ import (
 	"github.com/sideways-works/pipelinegen/plugin"
 
 	"github.com/sideways-works/pipelinegen-plugins/correlator/sql/collect"
+	"github.com/sideways-works/pipelinegen-plugins/correlator/sql/generates"
 	"github.com/sideways-works/pipelinegen-plugins/correlator/sql/observe"
 )
 
@@ -44,7 +45,37 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		plugin.CallDescribe: func([]byte) (any, error) { return describe(), nil },
 		plugin.CallCollect:  runCollect,
 		plugin.CallObserve:  runObserve,
+		plugin.CallDetect:   runDetect,
+		plugin.CallLinks:    runLinks,
 	})
+}
+
+func runDetect(in []byte) (any, error) {
+	var req plugin.DetectRequest
+	if err := json.Unmarshal(in, &req); err != nil {
+		return nil, fmt.Errorf("reading the request: %w", err)
+	}
+
+	return plugin.DetectAnswer{Claims: generates.Claims(req.Paths)}, nil
+}
+
+func runLinks(in []byte) (any, error) {
+	var req plugin.TreeRequest
+	if err := json.Unmarshal(in, &req); err != nil {
+		return nil, fmt.Errorf("reading the request: %w", err)
+	}
+
+	cfg, err := readConfig(req.Config)
+	if err != nil {
+		return nil, err
+	}
+
+	sets, err := generates.Sets(req.Tree, req.Claimed, req.Paths, cfg.SearchPath)
+	if err != nil {
+		return nil, err
+	}
+
+	return plugin.LinksAnswer{Sets: sets}, nil
 }
 
 func runCollect(in []byte) (any, error) {
@@ -134,6 +165,13 @@ func describe() plugin.Description {
 		Kind:         plugin.KindCorrelator,
 		Name:         "sql-correlator",
 		Version:      Version,
-		Capabilities: []string{plugin.CallObserve, plugin.CallCollect},
+		Capabilities: []string{plugin.CallObserve, plugin.CallCollect, plugin.CallDetect, plugin.CallLinks},
+		Candidates:   generates.Candidates,
+		Inputs:       map[string]string{plugin.CallDetect: plugin.PerFile, plugin.CallLinks: plugin.PerSet},
+		Narrowings: []plugin.Narrowing{{
+			Name: generates.Narrowing, OffAt: 3,
+			Note: "rows a batch's setup wrote bind the slices that read them through the code that wrote them, " +
+				"found from constant SQL only; SQL built at run time leaves that code to the sample",
+		}},
 	}
 }

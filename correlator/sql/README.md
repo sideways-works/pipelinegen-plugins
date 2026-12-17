@@ -64,8 +64,10 @@ nothing by itself. List `pipelinegen.yaml` under `everything_on`, so
 that a pin change, like any other change to the config, runs every
 slice.
 
-sql-correlator reads no files of the tree, so it has no candidates and no
-`detect`. The tests' server must be set up to log; see
+Its candidates are the tree's Go files: `detect` claims every one outside
+a test file and outside the directories go-sbom skips, for the links
+described in [Rows written before a test](#rows-written-before-a-test).
+The tests' server must be set up to log; see
 [Recording a run](#recording-a-run).
 
 ### Config
@@ -125,7 +127,44 @@ PostgreSQL's own names are left out by pg-sbom's `sqlref`: an unqualified
 call of a built-in function (`count`, `now`), an unqualified `pg_*`
 relation, and anything in `pg_catalog` or `information_schema`.
 
-sql-correlator answers only observations; it answers no `links` or `bind`.
+It answers no `bind`.
+
+### Rows written before a test
+
+A batch's setup may write rows that its tests read later: a seed, or
+reference data put in at start-up. The rows matter to each test in its own
+way, so the code that wrote them should select the tests that read them,
+not a sample of the suite.
+
+`links` reads each package's Go files, syntax only, and links the rows a
+function's own SQL writes to that function:
+
+```json
+{"from": "pg:data:public.help_articles", "to": "go:internal/help#func:Seed",
+ "kind": "generates", "narrowing": "seed-writes", "while": "on"}
+```
+
+A function's SQL counts when it is a constant at a call: a string
+literal, a constant of the package or of the function, or a `+` of
+those, passed as an argument to any call. A statement that inserts,
+updates, deletes, merges, copies or truncates names its table; so does
+pgx's `CopyFrom` with a constant `Identifier`. SQL inside a function
+literal belongs to the function around it. Ids of functions are go-sbom's,
+from its `goid` package, and an unqualified table gives one link per
+schema on `search_path`, as observations do.
+
+SQL built at run time (`fmt.Sprintf`, a variable, a parameter) gives no
+link. Since these links only add what a change selects, the function then
+stays bound as before. A package with a file that doesn't parse, and a file
+the build constraints leave out, give none either: go-sbom lists them by
+file, not by declaration.
+
+The core reads a `generates` link only for a function a suite's setup
+ran, and carries it on to what that function calls during the setup. The
+links hold while the narrowing `seed-writes`, which sql-correlator
+declares, is on (from level 3 they are dropped). The answer comes in one
+set per package directory, since a package's constants may sit in any of
+its files.
 
 ## Recording a run
 

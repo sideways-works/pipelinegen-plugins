@@ -4,6 +4,7 @@ go 1.27.1
 
 require (
 	github.com/sideways-works/pipelinegen v0.7.0
+	github.com/sideways-works/pipelinegen-plugins/sbom/go v0.4.0
 	github.com/sideways-works/pipelinegen-plugins/sbom/pg v0.4.0
 )
 
