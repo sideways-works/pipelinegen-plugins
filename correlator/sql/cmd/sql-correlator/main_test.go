@@ -112,3 +112,25 @@ func TestACutLogEndsInCantTell(t *testing.T) {
 		t.Errorf("observe: exit %d: %s", code, errs)
 	}
 }
+
+func TestDetectAndLinks(t *testing.T) {
+	tree, err := filepath.Abs("../../generates/testdata/tree")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, errs := call(t, "detect", `{"protocol":1,"tree":"`+tree+`","paths":["seed/seed.go","seed/seed_test.go"]}`)
+	if code != 0 || out != `{"claims":[{"path":"seed/seed.go","role":"source"}]}`+"\n" {
+		t.Fatalf("detect: exit %d: %s%s", code, out, errs)
+	}
+
+	code, out, errs = call(t, "links", `{"protocol":1,"tree":"`+tree+`","config":{"search_path":["public"]},"claimed":[{"path":"seed/seed.go","role":"source"}]}`)
+	if code != 0 || !strings.Contains(out, `{"from":"pg:data:public.hosts","to":"go:seed#func:Run","kind":"generates","narrowing":"seed-writes","while":"on"}`) {
+		t.Fatalf("links: exit %d: %s%s", code, out, errs)
+	}
+
+	_, out, _ = call(t, "describe", "")
+	if !strings.Contains(out, `"name":"seed-writes","off_at":3`) {
+		t.Errorf("describe declares no seed-writes: %s", out)
+	}
+}
