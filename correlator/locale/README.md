@@ -31,7 +31,7 @@ flowchart LR
 | a lookup of a key in a language and namespace, hit or miss | `locale:<catalog>#<lang>/<ns>:<key>`, which may not exist yet; with `languages: any`, `locale:<catalog>#*/<ns>:<key>` |
 | a lookup that returned an object (`returnObjects`, a whole Go template) | the object's unit, whose digest covers everything below it |
 | a check that a namespace or a language is there | `locale:<catalog>#<lang>/<ns>`, `locale:<catalog>#<lang>` |
-| the recorder running for a catalog | `locale:<catalog>`, the catalog's own unit |
+| the recorder running for a catalog | `locale:<catalog>`, the catalog's own unit; with `languages: any` also `locale:<catalog>#*`, the anchor locale-sbom gives the catalog with `units: any-only` |
 | a module of the app running (a build with `localeModules()`) | `locale:<catalog>#*/<ns>:<key>` for each key its code names, for each catalog its page loaded |
 
 i18next asks its store for every form it tries, in order, until one holds
@@ -296,15 +296,21 @@ plugins:
       - name: locale
         kind: sbom
         path: sbom/locale
-        release: {version: v0.5.0, sums: …}
+        release: {version: v0.6.0, sums: …}
+        config: {units: any-only}   # with locale-uses' languages: any only
       - name: locale-uses
         kind: correlator
         path: correlator/locale
-        release: {version: v0.5.0, sums: …}
+        release: {version: v0.6.0, sums: …}
         config:
           log: locale-keys.log   # a stack's shared log, if it has one
           languages: any         # a change in any language selects the slices that looked the key up
 ```
+
+With `languages: any`, locale-sbom may leave out the keys in one language
+(`units: any-only`). It then anchors the catalog's files on
+`locale:<catalog>#*`, which only this setting records, so a locale-correlator
+without it never stands for those files: its slices keep them whole.
 
 List `locale-uses` in the `correlators` of every recorded suite whose tests
 render catalog text.

@@ -168,7 +168,11 @@ func Observe(dirs []string, cats *Catalogs) (Answer, error) {
 	return ans, nil
 }
 
-func isCatalog(id string) bool { return !strings.Contains(id, "#") }
+func isCatalog(id string) bool {
+	_, rest, found := strings.Cut(id, "#")
+
+	return !found || rest == catalog.AnyLang
+}
 
 // readDir reads one directory's files, and those of its numbered parts.
 // A slice's directory without a recorder's file is no evidence: can't
@@ -378,6 +382,13 @@ func (c *Catalogs) add(r Record, ids map[string]bool) error {
 	}
 
 	ids[catalog.ID(cat)] = true
+
+	// only a recorder naming every lookup in every language may stand for
+	// a catalog whose keys are units in every language only (locale-sbom's
+	// units: any-only)
+	if c.anyLang {
+		ids[catalog.AnyAnchorID(cat)] = true
+	}
 
 	switch {
 	case r.Load:

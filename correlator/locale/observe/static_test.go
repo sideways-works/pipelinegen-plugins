@@ -156,7 +156,7 @@ func TestAnyLanguageNamesTheKeyInEveryLanguage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []string{"locale:web/locales", "locale:web/locales#*/home:title", "locale:web/locales#de/home"}
+	want := []string{"locale:web/locales", "locale:web/locales#*", "locale:web/locales#*/home:title", "locale:web/locales#de/home"}
 	if !slices.Equal(ans.Touched, want) {
 		t.Errorf("touched %v, want %v", ans.Touched, want)
 	}
@@ -171,5 +171,42 @@ func TestAnOlderBrowserRecordingCantTell(t *testing.T) {
 
 	if _, err := observe(t, filepath.Join(d, "setup"), filepath.Join(d, "s")); !errors.Is(err, ErrCantTell) {
 		t.Errorf("%v, want can't tell", err)
+	}
+}
+
+// Only a recording that names lookups in every language holds the anchor
+// locale-sbom gives a catalog with units: any-only; one per language never
+// does, so its slices keep the catalog's files whole.
+func TestOnlyAnyLanguageRecordingsHoldTheEveryLanguageAnchor(t *testing.T) {
+	for _, every := range []bool{false, true} {
+		d := t.TempDir()
+		part(t, filepath.Join(d, "s"), "locale-keys.browser-1-1.jsonl", browserHead,
+			`{"c":"web/locales","load":true}`, `{"c":"web/locales","l":"de","n":"home","k":"title"}`, end)
+
+		ans, err := Observe([]string{filepath.Join(d, "setup"), filepath.Join(d, "s")}, NewCatalogs(claimed, Options{AnyLanguage: every}))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := slices.Contains(ans.Touched, "locale:web/locales#*"); got != every {
+			t.Errorf("languages any %v: the anchor in every language held %v", every, got)
+		}
+	}
+}
+
+// The anchor in every language counts like the catalog's own: a setup that
+// shows it covers the slice.
+func TestTheEveryLanguageAnchorIsNoSetupLikeUnit(t *testing.T) {
+	d := t.TempDir()
+	part(t, filepath.Join(d, "setup"), "locale-keys.browser-1-1.jsonl", browserHead, `{"c":"web/locales","load":true}`, end)
+	part(t, filepath.Join(d, "s"), "locale-keys.browser-1-2.jsonl", browserHead, end)
+
+	ans, err := Observe([]string{filepath.Join(d, "setup"), filepath.Join(d, "s")}, NewCatalogs(claimed, Options{AnyLanguage: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if slices.Contains(ans.SetupLike, "locale:web/locales#*") || !slices.Contains(ans.Touched, "locale:web/locales#*") {
+		t.Errorf("touched %v, setup-like %v", ans.Touched, ans.SetupLike)
 	}
 }
