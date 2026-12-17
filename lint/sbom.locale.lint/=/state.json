@@ -1,0 +1,12 @@
+{
+  "label": "//sbom/locale:lint",
+  "state": "not run",
+  "url": "https://concourse.home.simulevski.at/teams/sideways-works/pipelines/pipelinegen-plugins/jobs/main-lint",
+  "updated": "2026-12-17T18:04:05.057281707Z",
+  "failures": [
+    {
+      "test": "(memory)",
+      "tail": "not run: the worker had 1254 MB free of 7696 MB predicted, after waiting 1h0m1s"
+    }
+  ]
+}
