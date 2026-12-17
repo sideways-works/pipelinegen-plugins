@@ -459,3 +459,108 @@ func TestKit(t *testing.T) {
 
 	t.Logf("%s", out)
 }
+
+func anyOnlyClaims(t *testing.T, root string, paths ...string) []plugin.Claim {
+	t.Helper()
+
+	code, out, stderr := call(t, plugin.CallDetect, plugin.DetectRequest{
+		Protocol: 1, Config: map[string]any{"units": "any-only"}, Tree: root, Paths: paths,
+	})
+	if code != 0 {
+		t.Fatalf("detect exited %d: %s", code, stderr)
+	}
+
+	var ans plugin.DetectAnswer
+	if err := json.Unmarshal(out, &ans); err != nil {
+		t.Fatal(err)
+	}
+
+	return ans.Claims
+}
+
+// With units: any-only a catalog's files are anchored on its unit in every
+// language, which only a recorder naming lookups in every language adds: a
+// slice recorded per language keeps the files whole, as its key ids name
+// no unit.
+func TestAnyOnlyAnchorsOnTheCatalogInEveryLanguage(t *testing.T) {
+	root := tree(t, sample)
+	claims := anyOnlyClaims(t, root, samplePaths()...)
+
+	if len(claims) == 0 {
+		t.Fatal("no claims")
+	}
+
+	for _, c := range claims {
+		if !strings.HasSuffix(c.Anchor, "#*") {
+			t.Errorf("%s anchored on %s", c.Path, c.Anchor)
+		}
+	}
+
+	units := anyOnlyUnits(t, root, claims)
+	if _, ok := units["locale:web/locales#*"]; !ok {
+		t.Error("no unit for the anchor locale:web/locales#*")
+	}
+
+	for _, c := range detected(t, root, samplePaths()...) {
+		if strings.HasSuffix(c.Anchor, "#*") {
+			t.Errorf("without the option %s is anchored on %s", c.Path, c.Anchor)
+		}
+	}
+}
+
+func anyOnlyUnits(t *testing.T, root string, claims []plugin.Claim) map[string]string {
+	t.Helper()
+
+	req := plugin.TreeRequest{Protocol: 1, Config: map[string]any{"units": "any-only"}, Tree: root, Claimed: claims}
+
+	code, out, stderr := call(t, plugin.CallUnits, req)
+	if code != 0 {
+		t.Fatalf("units exited %d: %s", code, stderr)
+	}
+
+	var ans plugin.UnitsAnswer
+	if err := json.Unmarshal(out, &ans); err != nil {
+		t.Fatal(err)
+	}
+
+	return ids(ans)
+}
+
+// With units: any-only, a key is a unit in every language only: the units
+// a correlator with languages: any names are all there, with the digests
+// they have without the option, and no key in one language is.
+func TestAnyOnlyKeepsEveryUnitALanguageFreeLookupNames(t *testing.T) {
+	root := tree(t, sample)
+	claims := detected(t, root, samplePaths()...)
+	all := ids(unitsOf(t, root, claims))
+	only := anyOnlyUnits(t, root, claims)
+
+	for id, d := range all {
+		perLanguageKey := strings.Contains(id, ":") && strings.Count(id, ":") == 2 && !strings.Contains(id, "#*/")
+		got, ok := only[id]
+
+		switch {
+		case perLanguageKey && ok:
+			t.Errorf("%s is there with units: any-only", id)
+		case !perLanguageKey && !ok:
+			t.Errorf("%s is gone with units: any-only", id)
+		case !perLanguageKey && got != d:
+			t.Errorf("%s has digest %s with units: any-only, %s without", id, got, d)
+		}
+	}
+
+	for id := range only {
+		if _, ok := all[id]; !ok && !strings.HasSuffix(id, "#*") {
+			t.Errorf("%s is new with units: any-only", id)
+		}
+	}
+}
+
+func TestAnyOnlyRefusesAnotherValue(t *testing.T) {
+	root := tree(t, sample)
+	req := plugin.TreeRequest{Protocol: 1, Config: map[string]any{"units": "any"}, Tree: root, Claimed: detected(t, root, samplePaths()...)}
+
+	if code, _, stderr := call(t, plugin.CallUnits, req); code == 0 || !strings.Contains(stderr, "any-only") {
+		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
+}

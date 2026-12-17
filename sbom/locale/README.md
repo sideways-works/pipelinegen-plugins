@@ -61,6 +61,7 @@ slice without it keeps every path, because nothing recorded what it read.
 | Id | What it is | Its digest changes |
 |---|---|---|
 | `locale:<catalog>` | the catalog itself; a recording that holds it says a recorder ran for this catalog | never (it goes when the catalog does) |
+| `locale:<catalog>#*` | with `units: any-only` only: the catalog's anchor, which a recorder naming lookups in every language adds | never |
 | `locale:<catalog>#<lang>` | the language being there | never (it comes and goes with the language) |
 | `locale:<catalog>#<lang>/<ns>` | the namespace file being there | never (it comes and goes with the file) |
 | `locale:<catalog>#<lang>/<ns>:<key>` | one key in one language, with its plural and context forms | when the decoded value of the key or of any of its forms changes, or a form comes or goes |
@@ -152,6 +153,23 @@ answers take 39 MB uncompressed in the core's answer cache. A commit that
 changes a catalog file adds that file's answer anew, about 2 MB for a web
 namespace of one language, so the weekly cache ref grows by that much per
 changed file until the core compresses its entries.
+
+## Keys in every language only
+
+With `units: any-only` in the plugin's config, a key is a unit in every
+language only (`locale:<catalog>#*/<ns>:<key>`); the units of a key in one
+language are left out. That suits locale-correlator with `languages: any`,
+which names every lookup in every language and never a key in one
+language, and it takes most of the units away: on the repository measured
+below, 150,865 of 170,101.
+
+The pair has to agree. A recorder that names lookups per language would
+name units that don't exist, which bind nothing, and its slices would miss
+every change. So with `units: any-only` the catalog's files are anchored on
+`locale:<catalog>#*`, a unit that only locale-correlator with
+`languages: any` puts in a recording. A slice recorded any other way holds
+no anchor and keeps every path to the files whole. Any other value of
+`units` fails the call.
 
 ## Setting it up
 

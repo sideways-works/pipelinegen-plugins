@@ -52,6 +52,11 @@ func KeyID(cat, lang, ns, key string) string { return NSID(cat, lang, ns) + ":" 
 // AnyLang stands in a language's place for every language of the catalog.
 const AnyLang = "*"
 
+// AnyAnchorID is the anchor of a catalog whose keys are units in every
+// language only: a recording holds it when its recorder named every lookup
+// in every language, and only such a recording may stand for the files.
+func AnyAnchorID(cat string) string { return LangID(cat, AnyLang) }
+
 // AnyKeyID is the unit of one key in every language of the catalog at once:
 // a change to the key in any language, or the key coming or going in one,
 // changes its digest.

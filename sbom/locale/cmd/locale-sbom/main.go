@@ -57,6 +57,21 @@ func describe() plugin.Description {
 	}
 }
 
+// anchor is the unit a recording must hold for the core to take the keys
+// it looked up for a catalog's files. With units: any-only the keys in one
+// language are no units, so only a recorder that names lookups in every
+// language may stand for the files: it alone adds the catalog's anchor in
+// every language. A recorder naming lookups per language would name units
+// that don't exist and bind nothing; without that anchor its slices keep
+// the files whole.
+func anchor(cat string, anyOnly bool) string {
+	if anyOnly {
+		return catalog.AnyAnchorID(cat)
+	}
+
+	return catalog.ID(cat)
+}
+
 // detect claims every catalog file. A claim's anchor is the catalog's own
 // unit, which a recorder adds whenever it ran for that catalog, so the core
 // may replace a slice's path to the file by the keys the slice looked up.
@@ -64,6 +79,11 @@ func detect(in []byte) (any, error) {
 	var req plugin.DetectRequest
 	if err := json.Unmarshal(in, &req); err != nil {
 		return nil, fmt.Errorf("reading the request: %w", err)
+	}
+
+	anyOnly, err := unitsConfig(req.Config)
+	if err != nil {
+		return nil, err
 	}
 
 	claims := []plugin.Claim{}
@@ -77,7 +97,7 @@ func detect(in []byte) (any, error) {
 		if ok {
 			f, _ := catalog.Locate(p)
 			claims = append(claims, plugin.Claim{
-				Path: p, Role: roleCatalog, ByUnits: catalog.Narrowing, Anchor: catalog.ID(f.Catalog),
+				Path: p, Role: roleCatalog, ByUnits: catalog.Narrowing, Anchor: anchor(f.Catalog, anyOnly),
 			})
 		}
 	}
@@ -89,6 +109,11 @@ func units(in []byte, stderr io.Writer) (any, error) {
 	var req plugin.TreeRequest
 	if err := json.Unmarshal(in, &req); err != nil {
 		return nil, fmt.Errorf("reading the request: %w", err)
+	}
+
+	anyOnly, err := unitsConfig(req.Config)
+	if err != nil {
+		return nil, err
 	}
 
 	c := claimedFiles(req.Claimed)
@@ -121,7 +146,7 @@ func units(in []byte, stderr io.Writer) (any, error) {
 		cats[f.Catalog] = true
 		nss[nsKey{f.Catalog, f.NS}] = true
 
-		if err := a.add(fileSet(req.Tree, f)); err != nil {
+		if err := a.add(fileSet(req.Tree, f, anyOnly)); err != nil {
 			return nil, err
 		}
 	}
@@ -143,7 +168,7 @@ func units(in []byte, stderr io.Writer) (any, error) {
 	}
 
 	for _, cat := range slices.Sorted(maps.Keys(cats)) {
-		a.sets = append(a.sets, catalogSet(cat, c.byCat[cat]))
+		a.sets = append(a.sets, catalogSet(cat, c.byCat[cat], anyOnly))
 	}
 
 	if len(gone) > 0 {
@@ -204,6 +229,26 @@ func (a *answering) add(s plugin.Set, err error) error {
 
 var errUnreadable = errors.New("can't read the catalog")
 
+var errConfig = errors.New("config")
+
+// unitsAny is the config's `units` for a correlator that names every
+// lookup in every language (locale-correlator's `languages: any`): the keys
+// in one language are left out, as no recording names them.
+const unitsAny = "any-only"
+
+func unitsConfig(c map[string]any) (bool, error) {
+	v, ok := c["units"]
+	if !ok {
+		return false, nil
+	}
+
+	if s, ok := v.(string); ok && s == unitsAny {
+		return true, nil
+	}
+
+	return false, fmt.Errorf("%w: units is %v; it is %q or left out", errConfig, v, unitsAny)
+}
+
 func cantTell(stderr io.Writer, whys []string) error {
 	for _, why := range whys {
 		if _, err := fmt.Fprintln(stderr, "locale-sbom: "+why); err != nil {
@@ -214,10 +259,16 @@ func cantTell(stderr io.Writer, whys []string) error {
 	return fmt.Errorf("%w: %s", plugin.ErrCantTell, strings.Join(whys, "; "))
 }
 
-func fileSet(tree string, f catalog.File) (plugin.Set, error) {
+// fileSet holds a file's units: its namespace being there and, unless
+// anyOnly, each key of it in its language.
+func fileSet(tree string, f catalog.File, anyOnly bool) (plugin.Set, error) {
 	nodes, err := parseFile(tree, f)
 	if err != nil {
 		return plugin.Set{}, err
+	}
+
+	if anyOnly {
+		nodes = nil
 	}
 
 	s := plugin.Set{Group: f.Path, Inputs: []string{f.Path}}
@@ -327,7 +378,7 @@ func nsSet(tree string, k nsKey, files []catalog.File) (plugin.Set, error) {
 
 // catalogSet's inputs are every file of the catalog, so a file added or gone
 // asks again.
-func catalogSet(cat string, files []catalog.File) plugin.Set {
+func catalogSet(cat string, files []catalog.File, anyOnly bool) plugin.Set {
 	s := plugin.Set{Group: cat, Inputs: []string{}, Units: []plugin.Unit{}}
 
 	langs := map[string]bool{}
@@ -347,6 +398,13 @@ func catalogSet(cat string, files []catalog.File) plugin.Set {
 		ID: catalog.ID(cat), Group: cat, Digest: catalog.PresentDigest(),
 		Kind: catalog.KindCatalog, Executable: true, Label: "the catalog " + cat,
 	})
+
+	if anyOnly {
+		s.Units = append(s.Units, plugin.Unit{
+			ID: catalog.AnyAnchorID(cat), Group: cat, Digest: catalog.PresentDigest(),
+			Kind: catalog.KindCatalog, Executable: true, Label: "the catalog " + cat + " in every language",
+		})
+	}
 
 	for _, l := range slices.Sorted(maps.Keys(langs)) {
 		s.Units = append(s.Units, plugin.Unit{
