@@ -1,0 +1,12 @@
+{
+  "label": "//driver/shell:test",
+  "state": "not run",
+  "url": "https://concourse.home.simulevski.at/teams/sideways-works/pipelines/pipelinegen-plugins/jobs/nightly-driver",
+  "updated": "2026-12-18T03:09:32.460137685Z",
+  "failures": [
+    {
+      "test": "(memory)",
+      "tail": "not run: the worker had -3844 MB free of 1414 MB predicted, after waiting 1h0m1s"
+    }
+  ]
+}
