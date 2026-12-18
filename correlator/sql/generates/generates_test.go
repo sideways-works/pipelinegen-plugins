@@ -65,7 +65,7 @@ func TestClaimsLeaveOutTestsAndIgnoredDirs(t *testing.T) {
 		got = append(got, c.Path)
 	}
 
-	want := []string{"broken/a.go", "broken/b.go", "seed/ok.go", "seed/seed.go", "store/other_os.go", "store/store.go", "store/values.go"}
+	want := []string{"broken/a.go", "broken/b.go", "seed/ok.go", "seed/seed.go", "store/built.go", "store/other_os.go", "store/store.go", "store/values.go"}
 	if !slices.Equal(got, want) {
 		t.Errorf("claims %v, want %v", got, want)
 	}
@@ -75,6 +75,7 @@ func TestLinksFromConstantWrites(t *testing.T) {
 	want := []string{
 		Unread + " > go:store#method:Store.Dynamic",
 		Unread + " > go:store#method:Store.Shadowed",
+		Unread + " > go:store#method:Store.Translate",
 		"pg:data:app.notes > go:store#method:Store.Rename",
 		"pg:data:public.archive > go:store#method:Store.Archive",
 		"pg:data:public.audit > go:store#method:Store.Load",

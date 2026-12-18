@@ -29,6 +29,7 @@ import (
 	"github.com/sideways-works/pipelinegen-plugins/sbom/pg/pgid"
 	"github.com/sideways-works/pipelinegen-plugins/sbom/pg/sqlref"
 	"github.com/sideways-works/pipelinegen/plugin"
+	pgquery "github.com/wasilibs/go-pgquery"
 )
 
 // Narrowing is the narrowing the links exist for.
@@ -300,11 +301,13 @@ func writes(fn *ast.FuncDecl, pkgConsts map[string]ast.Expr) (tables []table, un
 		}
 
 		constant := false
+		db := databaseCall(call)
 
 		for _, arg := range call.Args {
 			if s, ok := sc.str(arg, 0); ok {
 				tables = append(tables, sqlWrites(s)...)
-				constant = true
+				// a constant that is no SQL (a language, a name) leaves the call's SQL unread
+				constant = constant || (db && isSQL(s))
 			}
 
 			if t, ok := sc.copyTarget(call, arg); ok {
@@ -313,7 +316,7 @@ func writes(fn *ast.FuncDecl, pkgConsts map[string]ast.Expr) (tables []table, un
 			}
 		}
 
-		if !constant && databaseCall(call) {
+		if db && !constant {
 			unread = true
 		}
 
@@ -535,6 +538,14 @@ func sqlWrites(s string) []table {
 	}
 
 	return out
+}
+
+// isSQL tells whether a string parses as SQL statements as written; sqlref's
+// parse would also take a lone word as an expression.
+func isSQL(s string) bool {
+	tree, err := pgquery.Parse(s)
+
+	return err == nil && len(tree.GetStmts()) > 0
 }
 
 // firstWord skips white space, comments and opening parentheses.
