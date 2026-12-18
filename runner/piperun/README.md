@@ -35,6 +35,18 @@ For each run, a pipeline with one trigger and these jobs, each starting
 | `<suite>-batches` | After `plan` and `ci-build`, and only when the suite's gate is open (`if: values.plan.gate_<suite>.length > 0`): a `matrix` of the suite's batches, `batch: ["0", ..., "N-1"]` for its `parallel` N (4 unless set; no matrix for one), numbered as pipelinegen numbers them. Its step runs pipelinegen's batch `PIPERUN_MATRIX_BATCH` through the CI program, `./ci-bin/ci batch <suite> /ci`; a batch past those pipelinegen dealt ends at once. An `always` hook runs `pipelinegen report batch-end` for the batch, however the step ended. |
 | `<suite>` | After `plan` and the suite's batches however they ended (`when: ended`): `pipelinegen report suite`, which writes the suite's end and status, and fails when the suite didn't pass. A branch or continuous run ends a suite only when the plan handed the commit on. |
 
+A build a person stopped, or one a newer head of its change superseded,
+starts no job that waits, so no suite's last job ends its suite. The
+pipeline's stopped hook (`hooks.stopped`), which piperun runs once the
+build's other work ended, in a task of its own on a trusted worker, ends
+the build's run with `pipelinegen end --trigger`: the statuses the run
+posted end with the reason, and a continuous run's next build no longer
+waits for the round. It is a pinned tool with the run's tokens; a branch's
+build takes the commit from the checkout piperun makes again, and a pull
+request's fetches the change from the run's remote, as `deal` does, never
+reading its code. A build stopped before it recorded anything has nothing
+to end.
+
 A pull request's run builds each open pull request against its base with
 piperun's `change` trigger, named `change`: the run's base, `draft`,
 `labels`, `labels_without` and `head`, `forks: false`, as a fork's build
@@ -117,8 +129,10 @@ the variable `PIPELINEGEN_BATCH_FROM` names, `PIPERUN_MATRIX_BATCH`
 checkout as the tree the slices ran on, where the batch's journal names
 `/ci/source`. A batch pipelinegen didn't deal has nothing to end.
 
-The pipeline's steps call `pipelinegen deal` and `tested`, so the runner
-refuses a pin of pipelinegen before v0.13.0-rc.5.
+The pipeline's steps call `pipelinegen deal`, `tested` and `end
+--trigger`, so the runner refuses a pin of pipelinegen before
+v0.13.0-rc.30, and piperun must know a pipeline's `hooks.stopped`
+(v0.1.0-rc.18).
 
 Triggers follow the run's: a branch is a `git` trigger named `push`, and a
 continuous run adds `mode: continuous`; a timer is a `cron` trigger named

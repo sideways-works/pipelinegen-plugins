@@ -404,6 +404,33 @@ func TestTheSuitesFollowThePlansGates(t *testing.T) {
 	}
 }
 
+// A stopped or superseded build ends its run in the pipeline's stopped hook, as no suite's last job
+// starts after a stop: pinned, with the run's writing tokens, the commit taken from the build's
+// checkout on a branch and fetched from the remote for a pull request, whose code it never reads.
+func TestAStoppedBuildEndsItsRun(t *testing.T) {
+	s, set := fixture(t)
+	f, _ := generated(t, s, set)
+
+	for _, r := range s.Runs {
+		h := f.Pipelines[r.Name].Hooks
+		if h == nil || len(h.Stopped) != 1 {
+			t.Fatalf("%s: build hooks %+v", r.Name, h)
+		}
+
+		st := h.Stopped[0]
+		pinned(t, f, r.Name+"'s stopped hook", Job{Trust: trustPinned, Steps: []Step{st}})
+
+		want := []string{tools + toolPipelinegen, "end", "--run", r.Name, "--trigger", "."}
+		if r.Name == "pr" {
+			want = []string{tools + toolPipelinegen, "end", "--run", r.Name, "--trigger", changeDir, "--fetch", set.Resource.Remote}
+		}
+
+		if !slices.Equal(st.Run, want) || st.Trust != trustPinned || !f.Secrets[st.Secrets["PIPELINEGEN_REPORT_TOKEN"]].Writes {
+			t.Errorf("%s: the stopped hook %+v", r.Name, st)
+		}
+	}
+}
+
 // A step that holds a secret which writes is one of pipelinegen's own: it runs in the planner's image
 // and calls pipelinegen alone, never the CI program or a file of the checkout.
 func TestOnlyPipelinegensStepsHoldAWritingSecret(t *testing.T) {
@@ -427,7 +454,12 @@ func TestOnlyPipelinegensStepsHoldAWritingSecret(t *testing.T) {
 	}
 
 	for pname, p := range f.Pipelines {
-		for jname, j := range p.Jobs {
+		jobs := maps.Clone(p.Jobs)
+		if p.Hooks != nil {
+			jobs["(build hooks)"] = Job{Steps: p.Hooks.Stopped}
+		}
+
+		for jname, j := range jobs {
 			for _, st := range append(slices.Clone(j.Steps), hooksOf(j)...) {
 				writes := false
 
@@ -591,9 +623,9 @@ func TestWhatPiperunCantRunIsRefusedByName(t *testing.T) {
 		"pipelinegen by commit": func(s *plugin.Spec, _ *Settings) {
 			s.Tools[0].Version, s.Tools[0].SHA256, s.Tools[0].Commit = "", "", strings.Repeat("a", 40)
 		},
-		"no pipelinegen":             func(s *plugin.Spec, _ *Settings) { s.Tools = s.Tools[1:] },
-		"a pipelinegen without deal": func(s *plugin.Spec, _ *Settings) { s.Tools[0].Version = "v0.13.0-rc.4" },
-		"a device for no suite":      func(_ *plugin.Spec, set *Settings) { set.Devices = map[string][]string{"rust": {"/dev/kvm"}} },
+		"no pipelinegen":                      func(s *plugin.Spec, _ *Settings) { s.Tools = s.Tools[1:] },
+		"a pipelinegen without end --trigger": func(s *plugin.Spec, _ *Settings) { s.Tools[0].Version = "v0.13.0-rc.29" },
+		"a device for no suite":               func(_ *plugin.Spec, set *Settings) { set.Devices = map[string][]string{"rust": {"/dev/kvm"}} },
 		"a suite named as the trigger": func(s *plugin.Spec, _ *Settings) {
 			s.Suites[0].Name, s.Runs[0].Suites[0].Suite, s.Runs[1].Suites[0].Suite = "push", "push", "push"
 		},
@@ -638,7 +670,7 @@ func TestTheConfigsPinOfBazeliskWins(t *testing.T) {
 		t.Fatalf("tool %+v", got)
 	}
 
-	want = Tool{URL: "https://github.com/sideways-works/pipelinegen/releases/download/v0.13.0-rc.5/pipelinegen-linux-amd64", SHA256: s.Tools[0].SHA256}
+	want = Tool{URL: "https://github.com/sideways-works/pipelinegen/releases/download/v0.13.0-rc.30/pipelinegen-linux-amd64", SHA256: s.Tools[0].SHA256}
 	if got := f.Tools[toolPipelinegen]; got != want {
 		t.Fatalf("pipelinegen %+v", got)
 	}

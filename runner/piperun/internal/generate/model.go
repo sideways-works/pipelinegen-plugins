@@ -46,6 +46,15 @@ type Pipeline struct {
 	// Triggers are by the name the jobs' on gives them.
 	Triggers map[string]Trigger `yaml:"triggers"`
 	Jobs     map[string]Job     `yaml:"jobs"`
+	Hooks    *BuildHooks        `yaml:"hooks,omitempty"`
+}
+
+// BuildHooks are steps a build runs once as it ends without running all of its work: Stopped when a
+// person stopped it or a newer head of its change skipped its queued work. piperun runs them as the
+// build's own task once everything else ended, on a trusted worker, and they never change the build's
+// outcome.
+type BuildHooks struct {
+	Stopped []Step `yaml:"stopped,omitempty"`
 }
 
 type Trigger struct {

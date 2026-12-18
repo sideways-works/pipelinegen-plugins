@@ -242,7 +242,7 @@ func release(repo, version, file, sum string) Tool {
 }
 
 // minPipelinegen is the first pipelinegen with the commands the pipeline's steps call.
-const minPipelinegenTag = "v0.13.0-rc.5"
+const minPipelinegenTag = "v0.13.0-rc.30"
 
 var minPipelinegen = func() semver.Version {
 	v, err := semver.Parse(minPipelinegenTag)
@@ -265,7 +265,7 @@ func (g *gen) pipelinegen() (Tool, error) {
 		}
 
 		if v, err := semver.Parse(t.Version); err != nil || v.Compare(minPipelinegen) < 0 {
-			return Tool{}, fmt.Errorf("%w: the pipeline's steps call pipelinegen deal and tested, which pipelinegen %s brings: pin it or a later release, not %s", ErrSpec, minPipelinegenTag, t.Version)
+			return Tool{}, fmt.Errorf("%w: the pipeline's steps call pipelinegen deal, tested and end --trigger, which pipelinegen %s brings: pin it or a later release, not %s", ErrSpec, minPipelinegenTag, t.Version)
 		}
 
 		return release(cmp.Or(t.Repository, pipelinegenRepo), t.Version, toolPipelinegen+"-linux-amd64", t.SHA256), nil
@@ -480,6 +480,8 @@ func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
 		return Pipeline{}, err
 	}
 
+	p.Hooks = g.stopped(r)
+
 	if proposed(r) {
 		p.Jobs[jobPlan] = g.proposedPlan(r, trigName, suites)
 		p.Jobs[jobWrite] = g.write(r, trigName, deals, suites)
@@ -490,6 +492,29 @@ func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
 	p.Jobs[jobPlan] = g.plan(r, trigName, deals, suites)
 
 	return p, nil
+}
+
+// stopped is the pipeline's stopped hook: a build a person stopped, or a newer head of its change
+// superseded, ends its run with pipelinegen end, so the statuses its plan left pending end with the
+// reason and a continuous run's next build no longer waits for the round. A stop never starts the
+// suites' last jobs, which would have ended them. piperun runs the hook once the build's other work
+// ended, in a task of its own: on a branch with the commit checked out again, as the plan job checks
+// it out; for a pull request a pinned tool that fetches the change itself, as deal does, never reading
+// the change's code. A build stopped before it recorded anything has nothing to end.
+func (g *gen) stopped(r plugin.SpecRun) *BuildHooks {
+	st := g.own(r.Name, "")
+	st.Name = "end the run"
+	st.Run = []string{tools + toolPipelinegen, "end", "--run", r.Name}
+
+	if proposed(r) {
+		st.Run = append(st.Run, "--trigger", changeDir, "--fetch", g.set.Resource.Remote)
+	} else {
+		st.Run = append(st.Run, "--trigger", ".")
+	}
+
+	st.Trust = trustPinned
+
+	return &BuildHooks{Stopped: []Step{st}}
 }
 
 // claim takes a suite's two jobs' names and its gate value's for the pipeline, refusing a name

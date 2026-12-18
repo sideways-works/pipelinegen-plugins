@@ -41,8 +41,8 @@ tools:
     url: https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-linux-amd64
     sha256: a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8
   pipelinegen:
-    url: https://github.com/sideways-works/pipelinegen/releases/download/v0.13.0-rc.5/pipelinegen-linux-amd64
-    sha256: 404d99d5012144717f8b5358b681cd02bf26a138afc161b828e188507049bf76
+    url: https://github.com/sideways-works/pipelinegen/releases/download/v0.13.0-rc.30/pipelinegen-linux-amd64
+    sha256: 241bcc89d6cc6512dac6dd15c2b6964d02f1d754c2836cdad78b4deafd4e8597
 resources:
   source:
     uses: git
@@ -783,6 +783,31 @@ pipelines:
             shell: |
               curl -fsS -X POST -H "Authorization: Bearer $DEPLOY_TOKEN" \
                 -d "{\"commit\": \"$PIPERUN_COMMIT\"}" https://deploy.example.com/shop
+    hooks:
+      stopped:
+        - name: end the run
+          run:
+            - /piperun/tools/pipelinegen
+            - end
+            - --run
+            - main
+            - --trigger
+            - .
+          image: golang
+          env:
+            PIPELINEGEN_PIPELINE_STEP: "1"
+            PIPELINEGEN_RUN: main
+            PIPELINEGEN_TRIGGER: .
+            PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+          secrets:
+            PIPELINEGEN_CHANGES_TOKEN: github_changes
+            PIPELINEGEN_READ_TOKEN: github_read
+            PIPELINEGEN_REPORT_TOKEN: github_report
+            PIPELINEGEN_STORE_TOKEN: github_store
+          tools:
+            - pipelinegen
+          trust: pinned
+          rerun: safe
   nightly:
     triggers:
       nightly:
@@ -1065,6 +1090,31 @@ pipelines:
                 - pipelinegen
               trust: pinned
               rerun: safe
+    hooks:
+      stopped:
+        - name: end the run
+          run:
+            - /piperun/tools/pipelinegen
+            - end
+            - --run
+            - nightly
+            - --trigger
+            - .
+          image: golang
+          env:
+            PIPELINEGEN_PIPELINE_STEP: "1"
+            PIPELINEGEN_RUN: nightly
+            PIPELINEGEN_TRIGGER: .
+            PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+          secrets:
+            PIPELINEGEN_CHANGES_TOKEN: github_changes
+            PIPELINEGEN_READ_TOKEN: github_read
+            PIPELINEGEN_REPORT_TOKEN: github_report
+            PIPELINEGEN_STORE_TOKEN: github_store
+          tools:
+            - pipelinegen
+          trust: pinned
+          rerun: safe
   pr:
     triggers:
       change:
@@ -1986,3 +2036,30 @@ pipelines:
               trust: pinned
               rerun: safe
         trust: pinned
+    hooks:
+      stopped:
+        - name: end the run
+          run:
+            - /piperun/tools/pipelinegen
+            - end
+            - --run
+            - pr
+            - --trigger
+            - .pipelinegen/change
+            - --fetch
+            - https://github.com/example/shop.git
+          image: golang
+          env:
+            PIPELINEGEN_PIPELINE_STEP: "1"
+            PIPELINEGEN_RUN: pr
+            PIPELINEGEN_TRIGGER: .
+            PIPELINEGEN_TRUSTED: '{"runs":["main","nightly"]}'
+          secrets:
+            PIPELINEGEN_CHANGES_TOKEN: github_changes
+            PIPELINEGEN_READ_TOKEN: github_read
+            PIPELINEGEN_REPORT_TOKEN: github_report
+            PIPELINEGEN_STORE_TOKEN: github_store
+          tools:
+            - pipelinegen
+          trust: pinned
+          rerun: safe
