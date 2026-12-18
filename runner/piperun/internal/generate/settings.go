@@ -28,7 +28,8 @@ type Settings struct {
 	// and each suite's end. Left out, the program's image and needs rule.
 	Planner Planner `json:"planner"`
 	// Secrets says where the secrets come from, by piperun's backend (sealed, env or file); each
-	// secret's key is its var's name in pipelinegen.yaml.
+	// secret's key is its var's name in pipelinegen.yaml. A secret in Secrets.Declare is declared
+	// as written there instead.
 	Secrets Secrets `json:"secrets"`
 	// Needs are piperun's `needs` rules, by suite; "default" for every suite without one.
 	Needs map[string]string `json:"needs"`
@@ -93,6 +94,35 @@ type Bazelisk struct {
 
 type Secrets struct {
 	From string `json:"from"`
+	// Declare are piperun declarations of secrets by their var's name, written into the file as
+	// they are, for a secret no backend of From holds, such as a token piperun mints per build.
+	Declare map[string]map[string]any `json:"declare"`
+}
+
+// declaredWrites says whether a declared secret writes, as piperun reads it: by its writes key,
+// else, for a minted GitHub token, by any permission beyond read, or none given, which is all of
+// the app's.
+func declaredWrites(d map[string]any) bool {
+	if w, ok := d["writes"].(bool); ok {
+		return w
+	}
+
+	if d["from"] != "github-app" {
+		return false
+	}
+
+	perms, ok := d["permissions"].(map[string]any)
+	if !ok || len(perms) == 0 {
+		return true
+	}
+
+	for _, level := range perms {
+		if level != "read" {
+			return true
+		}
+	}
+
+	return false
 }
 
 var (
@@ -178,6 +208,12 @@ func (s Settings) check() error {
 
 	if !slices.Contains(backends, s.Secrets.From) {
 		bad("secrets.from %q: sealed, env or file", s.Secrets.From)
+	}
+
+	for _, n := range sortedKeys(s.Secrets.Declare) {
+		if from, ok := s.Secrets.Declare[n]["from"].(string); !ok || from == "" || !name.MatchString(n) {
+			bad("secrets.declare.%s needs a piperun name and a from", n)
+		}
 	}
 
 	for _, suite := range sortedKeys(s.Devices) {

@@ -163,7 +163,7 @@ func pipelineNames(runs []plugin.SpecRun, given map[string]string) (map[string]s
 // Generate is the piperun.yaml of the spec with the runner's settings, and the notices of what a
 // person should know of it.
 func Generate(s plugin.Spec, set Settings) (File, []string, error) {
-	g := &gen{s: s, set: set, secrets: map[string]Secret{}, caches: map[string]Cache{}, suites: map[string]plugin.SpecSuite{}}
+	g := &gen{s: s, set: set, secrets: map[string]Secret{}, writers: map[string]bool{}, caches: map[string]Cache{}, suites: map[string]plugin.SpecSuite{}}
 
 	for _, su := range s.Suites {
 		g.suites[su.Name] = su
@@ -219,6 +219,10 @@ func Generate(s plugin.Spec, set Settings) (File, []string, error) {
 
 	f.Caches = g.caches
 
+	if err := g.declared(); err != nil {
+		return File{}, nil, err
+	}
+
 	if len(g.secrets) > 0 {
 		f.Secrets = g.secrets
 	}
@@ -231,6 +235,8 @@ type gen struct {
 	set     Settings
 	suites  map[string]plugin.SpecSuite
 	secrets map[string]Secret
+	// writers are the secrets a step of the pipeline writes with.
+	writers map[string]bool
 	caches  map[string]Cache
 	images  []string
 }
@@ -308,7 +314,30 @@ func (g *gen) resource() Res {
 
 // secret declares a secret by its var's name; one that writes anywhere stays writing.
 func (g *gen) secret(name string, writes bool) {
-	g.secrets[name] = Secret{From: g.set.Secrets.From, Key: name, Writes: g.secrets[name].Writes || writes}
+	g.writers[name] = g.writers[name] || writes
+	s := Secret{From: g.set.Secrets.From, Key: name, Writes: g.writers[name]}
+
+	if d, ok := g.set.Secrets.Declare[name]; ok {
+		s.declared, s.Writes = d, s.Writes || declaredWrites(d)
+	}
+
+	g.secrets[name] = s
+}
+
+// declared refuses a declaration no step holds, which only the include could mean and declares
+// itself, and one that only reads where a step writes with it.
+func (g *gen) declared() error {
+	var errs []error
+
+	for _, n := range sortedKeys(g.set.Secrets.Declare) {
+		if _, ok := g.secrets[n]; !ok {
+			errs = append(errs, fmt.Errorf("%w: secrets.declare.%s: no step of the pipeline holds it; a secret only the include uses is declared there", ErrSpec, n))
+		} else if g.writers[n] && !declaredWrites(g.set.Secrets.Declare[n]) {
+			errs = append(errs, fmt.Errorf("%w: secrets.declare.%s: pipelinegen's steps write with it, but its declaration only reads", ErrSpec, n))
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 // tokens are the secrets of the given purposes, by the variable each fills, as the Concourse runner
@@ -1189,7 +1218,7 @@ func (g *gen) stepSecrets(rs plugin.SpecRunSuite) (map[string]string, error) {
 				return nil, fmt.Errorf("%w: secret %s is %s for the prepare and %s for the batches, which run in one step", ErrSpec, env, have, v)
 			}
 
-			if slices.Contains(writing, v) {
+			if d, ok := g.set.Secrets.Declare[v]; slices.Contains(writing, v) || ok && declaredWrites(d) {
 				return nil, fmt.Errorf("%w: secret %s is %s, which writes: a batch runs the commit's code and holds no secret that writes", ErrSpec, env, v)
 			}
 

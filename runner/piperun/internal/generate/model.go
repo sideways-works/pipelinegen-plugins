@@ -35,6 +35,18 @@ type Secret struct {
 	From   string `yaml:"from"`
 	Key    string `yaml:"key"`
 	Writes bool   `yaml:"writes,omitempty"`
+	// declared is the repository's own declaration of the secret, written as it is.
+	declared map[string]any
+}
+
+func (s Secret) MarshalYAML() (any, error) {
+	if s.declared != nil {
+		return s.declared, nil
+	}
+
+	type plain Secret
+
+	return plain(s), nil
 }
 
 type Res struct {

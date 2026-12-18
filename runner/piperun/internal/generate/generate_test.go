@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -643,6 +644,15 @@ func TestWhatPiperunCantRunIsRefusedByName(t *testing.T) {
 		"a batch secret that writes": func(s *plugin.Spec, _ *Settings) {
 			s.Runs[0].Suites[2].Secrets.Batch = map[string]string{"TOKEN": "github_store"}
 		},
+		"a batch secret declared writing": func(_ *plugin.Spec, set *Settings) {
+			set.Secrets.Declare = map[string]map[string]any{"web_test_key": {"from": "github-app", "permissions": map[string]any{"contents": "write"}}}
+		},
+		"a declaration no step holds": func(_ *plugin.Spec, set *Settings) {
+			set.Secrets.Declare = map[string]map[string]any{"deploy_hook": {"from": "sealed", "key": "deploy_hook"}}
+		},
+		"pipelinegen's token declared read-only": func(s *plugin.Spec, set *Settings) {
+			set.Secrets.Declare = map[string]map[string]any{s.GitHub.Tokens[plugin.PurposeStore]: {"from": "github-app", "permissions": map[string]any{"contents": "read"}}}
+		},
 		"two runs writing one pipeline": func(_ *plugin.Spec, set *Settings) { set.Pipelines = map[string]string{"nightly": "main"} },
 		"a pipeline name for no run":    func(_ *plugin.Spec, set *Settings) { set.Pipelines = map[string]string{"release": "release"} },
 	} {
@@ -943,5 +953,33 @@ func TestAPullRequestsRunOnAnIntegrationStartsOnItsPrEvent(t *testing.T) {
 		if _, _, err := Generate(s, set); !errors.Is(err, ErrSpec) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestADeclaredSecretIsWrittenAsTheConfigGivesIt(t *testing.T) {
+	s, set := fixture(t)
+	minted := map[string]any{"from": "github-app", "permissions": map[string]any{"contents": "read"}, "repositories": []any{"shop", "kit"}}
+	set.Secrets.Declare = map[string]map[string]any{"web_test_key": minted}
+
+	f, text := generated(t, s, set)
+
+	if sec := f.Secrets["web_test_key"]; sec.Writes {
+		t.Errorf("a token that only reads is held by a batch as one that writes: %+v", sec)
+	}
+
+	var back struct {
+		Secrets map[string]map[string]any `yaml:"secrets"`
+	}
+
+	if err := yaml.Unmarshal(text, &back); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := back.Secrets["web_test_key"]; !reflect.DeepEqual(got, minted) {
+		t.Errorf("declared as %v, want %v", got, minted)
+	}
+
+	if got := back.Secrets[s.GitHub.Tokens[plugin.PurposeStore]]; got["from"] != "sealed" || got["writes"] != true {
+		t.Errorf("an undeclared secret is %v", got)
 	}
 }
