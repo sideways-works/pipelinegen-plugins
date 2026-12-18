@@ -5,7 +5,7 @@
 // link from the table's rows, pg:data:<schema>.<table>, so a test that
 // read the rows binds the code that wrote them, wherever that code ran
 // before the test (a batch's seed). The parse is syntax only: SQL built at
-// run time yields no link, which leaves the function bound as it was.
+// run time names no rows; the function gets a link from Unread instead.
 package generates
 
 import (
@@ -33,6 +33,11 @@ import (
 
 // Narrowing is the narrowing the links exist for.
 const Narrowing = "seed-writes"
+
+// Unread is the from end of a link that says the function runs SQL this
+// package can't read, so it may write rows no link names; the core reports
+// such code where a setup runs it.
+const Unread = "node:generates:unread"
 
 // Candidates are the paths detect is asked about.
 var Candidates = []string{"**/*.go"}
@@ -185,7 +190,14 @@ func Package(tree, dir string, files []string, searchPath []string) ([]plugin.Li
 				continue
 			}
 
-			for _, id := range rowIDsOf(writes(fn, consts[af.Name.Name]), searchPath) {
+			tables, unread := writes(fn, consts[af.Name.Name])
+
+			from := rowIDsOf(tables, searchPath)
+			if unread {
+				from = append(from, Unread)
+			}
+
+			for _, id := range from {
 				ln := plugin.Link{From: id, To: string(d.ID), Kind: plugin.LinkGenerates, Narrowing: Narrowing, While: plugin.WhileOn}
 				if !seen[ln] {
 					seen[ln] = true
@@ -277,11 +289,9 @@ type table struct{ schema, name string }
 
 // writes are the tables the constant SQL a function passes to its calls
 // writes, function literals inside it included.
-func writes(fn *ast.FuncDecl, pkgConsts map[string]ast.Expr) []table {
+func writes(fn *ast.FuncDecl, pkgConsts map[string]ast.Expr) (tables []table, unread bool) { //nolint:nonamedreturns // what it read, and whether something wasn't
 	sc := scope{pkg: pkgConsts, local: map[string]ast.Expr{}, shadowed: map[string]bool{}}
 	sc.collect(fn)
-
-	var out []table
 
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
@@ -289,20 +299,42 @@ func writes(fn *ast.FuncDecl, pkgConsts map[string]ast.Expr) []table {
 			return true
 		}
 
+		constant := false
+
 		for _, arg := range call.Args {
 			if s, ok := sc.str(arg, 0); ok {
-				out = append(out, sqlWrites(s)...)
+				tables = append(tables, sqlWrites(s)...)
+				constant = true
 			}
 
 			if t, ok := sc.copyTarget(call, arg); ok {
-				out = append(out, t)
+				tables = append(tables, t)
+				constant = true
 			}
+		}
+
+		if !constant && databaseCall(call) {
+			unread = true
 		}
 
 		return true
 	})
 
-	return out
+	return tables, unread
+}
+
+// dbCalls are the methods that run SQL in the common Go drivers (database/sql, pgx, sqlx): one
+// called with no constant SQL may write rows this package can't name.
+var dbCalls = []string{
+	"Exec", "ExecContext", "Query", "QueryContext", "QueryRow", "QueryRowContext",
+	"CopyFrom", "Queue", "MustExec", "MustExecContext", "NamedExec", "NamedExecContext",
+}
+
+func databaseCall(call *ast.CallExpr) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+
+	// a call without arguments is no SQL call (url.Values' Query)
+	return ok && len(call.Args) > 0 && slices.Contains(dbCalls, sel.Sel.Name)
 }
 
 // scope resolves names to constant strings inside one function: its own

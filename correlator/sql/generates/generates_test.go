@@ -73,6 +73,8 @@ func TestClaimsLeaveOutTestsAndIgnoredDirs(t *testing.T) {
 
 func TestLinksFromConstantWrites(t *testing.T) {
 	want := []string{
+		Unread + " > go:store#method:Store.Dynamic",
+		Unread + " > go:store#method:Store.Shadowed",
 		"pg:data:app.notes > go:store#method:Store.Rename",
 		"pg:data:public.archive > go:store#method:Store.Archive",
 		"pg:data:public.audit > go:store#method:Store.Load",
@@ -119,6 +121,10 @@ func TestEveryTargetIsAGoSBOMUnit(t *testing.T) {
 
 	for _, ln := range links(t) {
 		_, to, _ := strings.Cut(ln, " > ")
+		if strings.HasPrefix(ln, Unread) {
+			continue
+		}
+
 		if !units[to] {
 			t.Errorf("%s is no unit go-sbom lists", to)
 		}

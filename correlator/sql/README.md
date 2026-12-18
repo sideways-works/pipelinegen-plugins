@@ -153,9 +153,14 @@ literal belongs to the function around it. Ids of functions are go-sbom's,
 from its `goid` package, and an unqualified table gives one link per
 schema on `search_path`, as observations do.
 
-SQL built at run time (`fmt.Sprintf`, a variable, a parameter) gives no
-link. Since these links only add what a change selects, the function then
-stays bound as before. A package with a file that doesn't parse, and a file
+SQL built at run time (`fmt.Sprintf`, a variable, a parameter) names no
+rows. Since these links only add what a change selects, the function then
+stays bound as before. When such a function calls a method that runs SQL
+(`Exec`, `Query`, `QueryRow`, `CopyFrom`, a batch's `Queue` and their
+`Context`, `Must` and `Named` forms, with arguments) without any constant
+SQL, it gets a link from `node:generates:unread` instead. The core names
+those a setup runs in the plan's warnings, since rows they write reach
+their readers only through the sample. A package with a file that doesn't parse, and a file
 the build constraints leave out, give none either: go-sbom lists them by
 file, not by declaration.
 
