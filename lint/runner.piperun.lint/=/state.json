@@ -1,0 +1,12 @@
+{
+  "label": "//runner/piperun:lint",
+  "state": "not run",
+  "url": "https://concourse.home.simulevski.at/teams/sideways-works/pipelines/pipelinegen-plugins/jobs/nightly-lint",
+  "updated": "2026-12-18T03:09:37.084187194Z",
+  "failures": [
+    {
+      "test": "(memory)",
+      "tail": "not run: the worker had -3821 MB free of 4866 MB predicted, after waiting 1h0m4s"
+    }
+  ]
+}
