@@ -1,0 +1,10 @@
+{
+  "label": "//correlator/sql:test",
+  "state": "passed",
+  "updated": "2026-12-18T02:19:06.129825326Z",
+  "seconds": 19.923863851,
+  "cpu_seconds": 27.329846000000003,
+  "cpu_wall": 20.087592518,
+  "cpu_stall": 1.842378999999994,
+  "peak_mb": 1375
+}

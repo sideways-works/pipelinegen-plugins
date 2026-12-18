@@ -1,0 +1,10 @@
+{
+  "label": "//templates/correlator:test",
+  "state": "passed",
+  "updated": "2026-12-18T02:15:19.331764482Z",
+  "seconds": 193.252854304,
+  "cpu_seconds": 190.83881499999998,
+  "cpu_wall": 193.300936049,
+  "cpu_stall": 50.298733,
+  "peak_mb": 1180
+}
