@@ -1,0 +1,12 @@
+{
+  "label": "//sbom/openapi:test",
+  "state": "not run",
+  "url": "https://concourse.home.simulevski.at/teams/sideways-works/pipelines/pipelinegen-plugins/jobs/nightly-sbom",
+  "updated": "2026-12-18T03:09:35.246151132Z",
+  "failures": [
+    {
+      "test": "(memory)",
+      "tail": "not run: the worker had -3842 MB free of 13061 MB predicted, after waiting 1h0m5s"
+    }
+  ]
+}
