@@ -1,0 +1,10 @@
+{
+  "label": "//:checks",
+  "state": "passed",
+  "updated": "2026-12-18T08:07:59.824956693Z",
+  "seconds": 91.501106413,
+  "cpu_seconds": 142.55258700000002,
+  "cpu_wall": 91.553094185,
+  "cpu_stall": 6.525215,
+  "peak_mb": 1264
+}
