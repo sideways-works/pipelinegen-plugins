@@ -1,0 +1,10 @@
+{
+  "label": "//runner/concourse:test",
+  "state": "passed",
+  "updated": "2026-12-19T02:05:26.910361527Z",
+  "seconds": 127.988443206,
+  "cpu_seconds": 164.112467,
+  "cpu_wall": 128.064691782,
+  "cpu_stall": 22.324293,
+  "peak_mb": 1264
+}
