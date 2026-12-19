@@ -1,0 +1,10 @@
+{
+  "label": "//sbom/openapi:test",
+  "state": "passed",
+  "updated": "2026-12-19T02:34:15.063225522Z",
+  "seconds": 55.122364265,
+  "cpu_seconds": 110.51151800000001,
+  "cpu_wall": 55.15690331,
+  "cpu_stall": 4.885952,
+  "peak_mb": 1177
+}
