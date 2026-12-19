@@ -1,0 +1,10 @@
+{
+  "label": "//templates/forge:lint",
+  "state": "passed",
+  "updated": "2026-12-19T02:55:14.697684612Z",
+  "seconds": 5.475168944,
+  "cpu_seconds": 16.558418000000017,
+  "cpu_wall": 5.52834123,
+  "cpu_stall": 0.6595859999999991,
+  "peak_mb": 3002
+}
