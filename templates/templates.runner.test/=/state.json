@@ -1,0 +1,10 @@
+{
+  "label": "//templates/runner:test",
+  "state": "passed",
+  "updated": "2026-12-19T02:09:31.703536981Z",
+  "seconds": 6.810905909,
+  "cpu_seconds": 24.64802800000001,
+  "cpu_wall": 6.836208035,
+  "cpu_stall": 1.2824479999999987,
+  "peak_mb": 883
+}
