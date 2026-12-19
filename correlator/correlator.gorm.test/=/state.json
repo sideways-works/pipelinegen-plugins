@@ -1,0 +1,10 @@
+{
+  "label": "//correlator/gorm:test",
+  "state": "passed",
+  "updated": "2026-12-19T02:12:19.366988873Z",
+  "seconds": 79.538484916,
+  "cpu_seconds": 181.391402,
+  "cpu_wall": 79.725856114,
+  "cpu_stall": 9.321622999999999,
+  "peak_mb": 1464
+}
