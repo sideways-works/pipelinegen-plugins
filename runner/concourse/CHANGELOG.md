@@ -6,6 +6,8 @@ Every release of concourse-runner, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-23
+
 ### Added
 
 - A suite job runs `pipelinegen beat` beside its work, where the pinned pipelinegen has it (v0.13.0-rc.39 and later, or a build of a commit): the build beats every two minutes while its work runs, so a build that is gone, its worker lost with the steps that would have ended the suite, counts as lost within the suite's `heartbeat_minutes` instead of twice its time limit. The beat ends once every slice dealt to the build has a result, or at the suite's limit; work that fails stops it, so the job's end isn't kept waiting, and the beat never fails the build
