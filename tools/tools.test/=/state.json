@@ -1,0 +1,10 @@
+{
+  "label": "//tools:test",
+  "state": "passed",
+  "updated": "2026-12-23T21:36:18.957338328Z",
+  "seconds": 161.256666291,
+  "cpu_seconds": 136.045003,
+  "cpu_wall": 161.337755162,
+  "cpu_stall": 25.067316,
+  "peak_mb": 1329
+}
