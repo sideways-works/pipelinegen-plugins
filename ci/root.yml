@@ -4,4 +4,4 @@ resources:
   - name: golang
     type: registry-image
     icon: language-go
-    source: {repository: golang, tag: 1.27.1}
+    source: {repository: golang, tag: 1.27.5}
