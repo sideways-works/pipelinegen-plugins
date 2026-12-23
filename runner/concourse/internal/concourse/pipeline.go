@@ -1186,7 +1186,7 @@ func (g *gen) suiteJob(run, suite string) (M, error) {
 		work = append(work, g.wholeSuiteSteps(run, suite, i, w)...)
 	}
 
-	body := M{"do": work}
+	body := g.withBeat(run, suite, M{"do": work})
 
 	gets := g.gets(tags, append(g.trigger(run, tags, []string{planJob(run)}), g.bookkeepingGets(run, suite)...), g.stepMinutes())
 
@@ -1564,6 +1564,29 @@ func (g *gen) claimsEnv() M {
 
 	return M{envClaims: "true"}
 }
+
+// minBeat is the first pipelinegen release with `beat`, whose beat holds a suite while its build's work
+// runs, so a build that is gone counts as lost within the suite's heartbeat.
+const minBeat = "v0.13.0-rc.39"
+
+// withBeat runs the suite's beat beside its work, where the pinned pipelinegen has one: a release from
+// minBeat on, or a build of a commit. The beat ends once the work has a result for each slice, or at the
+// suite's time limit; work that fails stops it, so the job's end isn't kept waiting. The beat never
+// fails the build.
+func (g *gen) withBeat(run, suite string, work M) M {
+	t := tool(g.spec, plugin.ToolPipelinegen)
+	if t.Commit == "" && !atLeastRC(t.Version, minBeat) {
+		return work
+	}
+
+	beat := g.helper("beat", g.suiteTags(run, suite), names("trigger"), nil, g.env(run, suite, nil),
+		"beat", "--run", run, "--suite", suite, "--root", "trigger", "--trigger", "trigger")
+
+	return M{"in_parallel": M{"fail_fast": true, "steps": []any{work, M{"try": timeout(beat, g.suiteMinutes(run, suite)+beatMargin)}}}}
+}
+
+// beatMargin is what the beat's task has beyond the suite's limit, which the beat itself keeps.
+const beatMargin = 5
 
 // envClaims tells the start task to pass `tree` its batches directory.
 const envClaims = "PIPELINEGEN_CLAIMS"

@@ -182,7 +182,7 @@ func TestASweepPerPullRequestRun(t *testing.T) {
 	}
 
 	gated := asMap(plan[3])
-	work := asSlice(asMap(asSlice(gated["do"])[0])["do"])
+	work := workOf(asMap(asSlice(gated["do"])[0]))
 
 	if fmt.Sprint(gated["across"]) != "[map[values:((.:gate)) var:taken]]" || len(work) != 4 ||
 		asMap(work[0])["task"] != "plan" || asMap(work[1])["task"] != "write" {

@@ -104,3 +104,34 @@ func TestTheStartClaimsTheSuiteFromThePipelinegenThatCan(t *testing.T) {
 		}
 	}
 }
+
+// A suite job beats beside its work where the pinned pipelinegen has a beat: the beat never fails the
+// build, work that fails stops it, and it has the suite's limit and a margin.
+func TestASuiteJobBeatsWhereThePipelinegenCan(t *testing.T) {
+	for v, want := range map[string]bool{
+		"v0.13.0-rc.38": false, "v0.13.0-rc.39": true, "v0.13.0-rc.40": true, "v0.13.0": true, "v0.14.0-rc.1": true, "": true,
+	} {
+		spec, root := fixture(t)
+
+		pg := plugin.SpecTool{Name: "pipelinegen", Kind: plugin.ToolPipelinegen, Repository: "o/pipelinegen", Version: v, SHA256: "aaa"}
+		if v == "" {
+			pg = plugin.SpecTool{Name: "pipelinegen", Kind: plugin.ToolPipelinegen, Repository: "o/pipelinegen", Commit: strings.Repeat("0", 40)}
+		}
+
+		spec.Tools[0] = pg
+
+		p, err := Generate(spec, root)
+		if err != nil {
+			t.Fatalf("%q: %v", v, err)
+		}
+
+		got := fmt.Sprint(p)
+		if beats := strings.Contains(got, "task:beat"); beats != want {
+			t.Errorf("pipelinegen %q: beats %v, want %v", v, beats, want)
+		}
+
+		if want && (!strings.Contains(got, "fail_fast:true") || !strings.Contains(got, "[beat --run")) {
+			t.Errorf("pipelinegen %q: the beat isn't beside the work, stopped by its failure:\n%s", v, got)
+		}
+	}
+}

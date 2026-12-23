@@ -116,7 +116,7 @@ func TestASuitesImage(t *testing.T) {
 
 	for _, st := range asSlice(job["plan"]) {
 		if a := asMap(st); a["across"] != nil {
-			body = asSlice(asMap(asSlice(a["do"])[0])["do"])
+			body = workOf(asMap(asSlice(a["do"])[0]))
 		}
 	}
 
@@ -156,7 +156,7 @@ func TestASuitesImage(t *testing.T) {
 		}
 	})
 
-	if got := jobTasks(job); len(got) != 8 {
+	if got := jobTasks(job); len(got) != 9 {
 		t.Errorf("main-e2e runs %v", got)
 	}
 

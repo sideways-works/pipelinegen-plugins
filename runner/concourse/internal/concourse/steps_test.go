@@ -84,6 +84,9 @@ var toolCommands = map[string]toolCommand{
 	"batches": {flags: common(".", map[string]flagUse{
 		"run": other, "suite": other, "trigger": reads("trigger"), "out": writes("batches"),
 	})},
+	"beat": {flags: common(".", map[string]flagUse{
+		"run": other, "suite": other, "trigger": reads("trigger"),
+	})},
 	"report start":  {runFromEnv: true, flags: common(".", nil)},
 	"report suite":  {runFromEnv: true, flags: common(".", map[string]flagUse{"batches": reads("")})},
 	"report finish": {runFromEnv: true, flags: common(".", nil)},

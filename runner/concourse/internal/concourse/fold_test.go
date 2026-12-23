@@ -28,7 +28,7 @@ func walkTasksAny(v any, out *[]string) {
 			*out = append(*out, name)
 		}
 
-		for _, k := range []string{"in_parallel", "do", "try", "ensure", "across"} {
+		for _, k := range []string{"in_parallel", "steps", "do", "try", "ensure", "across"} {
 			walkTasksAny(x[k], out)
 		}
 	case []any:
@@ -36,6 +36,15 @@ func walkTasksAny(v any, out *[]string) {
 			walkTasksAny(e, out)
 		}
 	}
+}
+
+// workOf is a suite job's gated work, the steps beside its beat where it beats.
+func workOf(body M) []any {
+	if par := asMap(body["in_parallel"]); len(par) > 0 {
+		body = asMap(asSlice(par["steps"])[0])
+	}
+
+	return asSlice(body["do"])
 }
 
 func jobByName(t *testing.T, p M, name string) M {
@@ -68,7 +77,7 @@ func TestJobsHoldFewTasks(t *testing.T) {
 			t.Errorf("lock %v: plan-main runs %v", locked, got)
 		}
 
-		if got := jobTasks(jobByName(t, p, "main-backend")); !slices.Equal(got, []string{"start", "batch", "batch-end", "end"}) {
+		if got := jobTasks(jobByName(t, p, "main-backend")); !slices.Equal(got, []string{"start", "batch", "batch-end", "beat", "end"}) {
 			t.Errorf("lock %v: main-backend runs %v", locked, got)
 		}
 

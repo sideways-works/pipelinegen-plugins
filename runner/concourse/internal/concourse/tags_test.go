@@ -13,7 +13,7 @@ func fetched(v any, out map[string][]string) {
 			out[name] = tagsOf(x)
 		}
 
-		for _, k := range []string{"plan", "in_parallel", "do", "ensure", "on_error", "on_abort", "try"} {
+		for _, k := range []string{"plan", "in_parallel", "steps", "do", "ensure", "on_error", "on_abort", "try"} {
 			fetched(x[k], out)
 		}
 	case []any:
