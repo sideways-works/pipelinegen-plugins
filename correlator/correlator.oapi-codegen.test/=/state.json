@@ -1,0 +1,10 @@
+{
+  "label": "//correlator/oapi-codegen:test",
+  "state": "passed",
+  "updated": "2026-12-23T21:36:19.005693609Z",
+  "seconds": 120.566703242,
+  "cpu_seconds": 138.165205,
+  "cpu_wall": 120.733717336,
+  "cpu_stall": 22.677885000000003,
+  "peak_mb": 1442
+}
