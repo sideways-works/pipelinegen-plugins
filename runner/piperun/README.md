@@ -103,6 +103,18 @@ runs containers of its own, so its step is `nested: true`, never
 privileged; a suite the config's `devices` names opens those devices, such
 as `/dev/kvm`.
 
+### A batch's end on a recording run
+
+A recording run's batch end observes, with the suite's correlators, each
+slice the batch left unobserved; a batch of task files observes none
+itself. So on a branch's, a continuous, a timer's or a manual run that
+records the suite, the end runs in `planner.image`, which holds what the
+correlators need (Node for an `.mjs` one), with `--tools tools`: pipelinegen
+fetches the suite's correlators into `tools/plugins` by their pins. In an
+image of the registry it runs unpinned, as a trusted build allows. A run
+that doesn't record, a pull request's among them, keeps its end a pinned
+step in `planner.pinned`.
+
 ### Tokens
 
 pipelinegen's own steps (the plan, the dealing, the batches' ends and the
@@ -189,7 +201,7 @@ plugins:
 | `program.needs` | `ci-build`'s `needs` rule |
 | `program.minutes` | `ci-build`'s time limit; the plan's limit when left out |
 | `program.bazelisk` | The Bazelisk release `ci-build` and the plan run, `version` and the sha256 of its `bazelisk-linux-amd64`; without it, the spec's Bazelisk pin, which must then give the binary's sha256 |
-| `planner` | The `image` and `needs` rule of pipelinegen's own steps; the program's when left out. `planner.pinned` names the image, pinned by its ref and digest, that pipelinegen's pinned steps run in (the dealing, a pull request's write, the batches' and suites' ends, the stopped hook); `planner.image` when left out. It needs what those steps run: on a recording run, a batch's end observes the slices the batch left unobserved with the suite's correlators, so an `.mjs` correlator needs Node there |
+| `planner` | The `image` and `needs` rule of pipelinegen's own steps; the program's when left out. `planner.pinned` names the image, pinned by its ref and digest, that pipelinegen's pinned steps run in (the dealing, a pull request's write, the batches' and suites' ends, the stopped hook); `planner.image` when left out. A recording run's batch end runs in `planner.image` instead (see [A batch's end](#a-batchs-end-on-a-recording-run)) |
 | `needs` | piperun's `needs` rule per suite's batches, `default` for the rest |
 | `devices` | Per suite, the devices its batches' step opens without privilege: `/dev/kvm`, `/dev/fuse` or `/dev/net/tun` |
 | `batches` | Per suite, how many batches its matrix runs, 1 to 64, where not its `parallel`: for a suite whose `batches`, `batch_minutes` or `batch_limit` in `pipelinegen.yaml` deals it more. `deal --most` takes the same number, so a dealing past it fails, saying so, and a batch pipelinegen didn't deal ends at once after its checkout |

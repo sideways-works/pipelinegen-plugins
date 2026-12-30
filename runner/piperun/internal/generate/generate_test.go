@@ -262,6 +262,9 @@ func TestABatchEndsInAPinnedHookFromTheStepsOutputs(t *testing.T) {
 
 			end := job.Hooks.Always[0]
 			want := []string{"/piperun/tools/pipelinegen", "report", "batch-end", "--batches", "pipelinegen/batches", "--result", ".pipelinegen/batch/result", "--source", "."}
+			if rs.Records {
+				want = append(want, "--tools", "tools")
+			}
 
 			if !slices.Equal(end.Run, want) || end.Shell != "" || end.Trust != trustPinned {
 				t.Errorf("%s/%s: the batch's end runs %v, shell %q, trust %q", r.Name, rs.Suite, end.Run, end.Shell, end.Trust)
@@ -1250,4 +1253,31 @@ func hookSteps(h *Hooks) []Step {
 	}
 
 	return slices.Concat(h.Failed, h.Stopped, h.Always)
+}
+
+// A recording run's batch end observes what the batch left unobserved with the suite's correlators, so
+// it runs in the planner's image, fetching them into tools/plugins; one that doesn't record stays a
+// pinned step in the pinned image.
+func TestARecordingBatchEndRunsInThePlannersImage(t *testing.T) {
+	s, set := fixture(t)
+	set.Images["ci"] = Image{Name: registryPlanner}
+	set.Planner.Image, set.Planner.Pinned = "ci", "golang"
+	f, _ := generated(t, s, set)
+
+	web := f.Pipelines["main"].Jobs["web"+batchesSuffix]
+	end := web.Hooks.Always[0]
+
+	if end.Image != "${values.image_ci.image}" || end.Trust == trustPinned || !slices.Contains(end.Run, "--tools") {
+		t.Errorf("main's web batch end: image %s, trust %q, %v", end.Image, end.Trust, end.Run)
+	}
+
+	if !slices.Contains(web.After, After{Job: "image_ci"}) {
+		t.Errorf("main's web batches wait for %v", web.After)
+	}
+
+	for name, job := range map[string]Job{"pr's go": f.Pipelines["pr"].Jobs["go"+batchesSuffix], "pr's web": f.Pipelines["pr"].Jobs["web"+batchesSuffix]} {
+		if end := job.Hooks.Always[0]; end.Image != "golang" || end.Trust != trustPinned || slices.Contains(end.Run, "--tools") {
+			t.Errorf("%s batch end: image %s, trust %q, %v", name, end.Image, end.Trust, end.Run)
+		}
+	}
 }

@@ -193,6 +193,8 @@ pipelines:
                 - .pipelinegen/batch/result
                 - --source
                 - .
+                - --tools
+                - tools
               image: golang
               env:
                 PIPELINEGEN_BATCH_FROM: PIPERUN_MATRIX_BATCH
@@ -629,6 +631,8 @@ pipelines:
                 - .pipelinegen/batch/result
                 - --source
                 - .
+                - --tools
+                - tools
               image: golang
               env:
                 PIPELINEGEN_BATCH: "0"
@@ -760,6 +764,8 @@ pipelines:
                 - .pipelinegen/batch/result
                 - --source
                 - .
+                - --tools
+                - tools
               image: golang
               env:
                 PIPELINEGEN_BATCH_FROM: PIPERUN_MATRIX_BATCH
@@ -954,6 +960,8 @@ pipelines:
                 - .pipelinegen/batch/result
                 - --source
                 - .
+                - --tools
+                - tools
               image: golang
               env:
                 PIPELINEGEN_BATCH_FROM: PIPERUN_MATRIX_BATCH

@@ -1195,7 +1195,7 @@ func (g *gen) batches(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSu
 		},
 		Timeout: duration(rs.Minutes + g.stepMinutes()),
 		Steps:   []Step{{Uses: "git"}, run},
-		Hooks:   &Hooks{Always: []Step{g.batchEnd(r.Name, su.Name, n > 1)}},
+		Hooks:   &Hooks{Always: []Step{g.batchEnd(r, rs, su.Name, n > 1)}},
 	}
 
 	// the matrix numbers the batches as pipelinegen does, from 0
@@ -1303,14 +1303,28 @@ func (g *gen) batchStep(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.Spec
 // batch by the variable that holds it and the tree the slices ran on, where the batch's journal
 // names the task directory's. It writes how each slice ended, says a batch pipelinegen didn't deal
 // has nothing to end, and fails when a slice didn't pass.
-func (g *gen) batchEnd(run, suite string, matrix bool) Step {
-	st := g.own(run, suite)
+//
+// A recording run's end observes, with the suite's correlators, each slice the batch left unobserved
+// (a task file's batch observes none itself), so it runs in the planner's image, which holds what the
+// correlators need, and fetches them into tools/plugins by their pins. Only a trusted run records; in
+// an image of the registry the end runs unpinned, as a trusted build allows.
+func (g *gen) batchEnd(r plugin.SpecRun, rs plugin.SpecRunSuite, suite string, matrix bool) Step {
+	st := g.own(r.Name, suite)
 	st.Name = "end of the batch"
 	st.Run = []string{
 		tools + toolPipelinegen, "report", "batch-end", "--batches", dealtInput + "/batches",
 		"--result", batchDir + "/" + outResult, "--source", ".",
 	}
 	st.Trust = trustPinned
+
+	if rs.Records && trustedRun(r) {
+		st.Image = g.set.Planner.Image
+		st.Run = append(st.Run, "--tools", "tools")
+
+		if g.set.Images[st.Image].inRegistry() {
+			st.Trust = ""
+		}
+	}
 
 	if matrix {
 		st.Env[envFrom] = envMatrix
