@@ -261,6 +261,7 @@ func TestABatchEndsInAPinnedHookFromTheStepsOutputs(t *testing.T) {
 			}
 
 			end := job.Hooks.Always[0]
+
 			want := []string{"/piperun/tools/pipelinegen", "report", "batch-end", "--batches", "pipelinegen/batches", "--result", ".pipelinegen/batch/result", "--source", "."}
 			if rs.Records {
 				want = append(want, "--tools", "tools")
