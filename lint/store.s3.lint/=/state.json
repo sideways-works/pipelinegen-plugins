@@ -1,0 +1,10 @@
+{
+  "label": "//store/s3:lint",
+  "state": "passed",
+  "updated": "2026-12-30T18:39:31.815172513Z",
+  "seconds": 11.393188786,
+  "cpu_seconds": 18.625263999999987,
+  "cpu_wall": 11.417148975,
+  "cpu_stall": 3.6134020000000007,
+  "peak_mb": 2556
+}

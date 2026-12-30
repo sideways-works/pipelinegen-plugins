@@ -1,0 +1,10 @@
+{
+  "label": "//driver/playwright:lint",
+  "state": "passed",
+  "updated": "2026-12-30T18:39:31.768250839Z",
+  "seconds": 8.763573921999999,
+  "cpu_seconds": 16.598914000000008,
+  "cpu_wall": 8.800873437,
+  "cpu_stall": 0.6851669999999999,
+  "peak_mb": 1779
+}
