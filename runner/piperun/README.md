@@ -242,7 +242,8 @@ pipeline's steps run in, the pipeline declares the registry
 (`services: {registry: {registry: <instance>}}`) and gets a job
 `image_<image>` (its dashes as underscores), `image: {service: registry,
 name: <name>}`, which a trusted worker resolves to a digest once, as the
-node's decision. Each job with such a step waits for the node, and the
+node's decision; a `digest` given beside the name goes into the node too,
+which then fails on any other. Each job with such a step waits for the node, and the
 step runs in `${values.image_<image>.image}`. A pinned step runs only in
 an image pinned by its digest, so `planner.pinned` can't be one of the
 registry's, nor can a pinned step's of the include. The plan may: in an

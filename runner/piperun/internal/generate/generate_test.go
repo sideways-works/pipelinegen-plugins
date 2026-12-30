@@ -1185,6 +1185,14 @@ func TestAnImageInTheRegistryRunsThroughItsImageNode(t *testing.T) {
 	if _, ok := f.Pipelines["nightly"].Jobs["image_node"]; ok {
 		t.Error("nightly, whose steps don't run in it, has the image node")
 	}
+
+	// a digest beside the name is the one the node must resolve it to
+	set.Images["node"] = Image{Name: registryNode, Digest: "sha256:" + strings.Repeat("1", 64)}
+	f, _ = generated(t, s, set)
+
+	if got := f.Pipelines["main"].Jobs["image_node"].Image; got.Digest != "sha256:"+strings.Repeat("1", 64) {
+		t.Errorf("the image node's digest: %+v", got)
+	}
 }
 
 func TestTheRegistrysImagesAreCheckedStrictly(t *testing.T) {

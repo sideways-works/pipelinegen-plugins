@@ -606,7 +606,8 @@ func (g *gen) imageNodes(run string, p *Pipeline) error {
 				}
 
 				n := nodes[node]
-				n.Image = &ImageNode{Service: serviceRegistry, Name: g.set.Images[st.Image].Name}
+				im := g.set.Images[st.Image]
+				n.Image = &ImageNode{Service: serviceRegistry, Name: im.Name, Digest: im.Digest}
 				nodes[node] = n
 				uses[node] = true
 				st.Image = "${values." + node + ".image}"

@@ -8,6 +8,7 @@ Every release of piperun-runner, newest first. The format follows
 
 ### Added
 
+- An image given by `name` with a `digest` beside it passes the digest to its image node, which fails on any other
 - A trusted run that records a suite runs its batches' end in `planner.image`, with `--tools tools`, where pipelinegen fetches the suite's correlators to observe what the batch left unobserved; unpinned when that image is the registry's (requires the pipelinegen release whose batch end fetches its correlators)
 - `images.<name>.name`: an image in piperun's `registry` service (`<repository>/<image>:<tag>`), which the steps run in through an image node of the registry that their jobs wait for, with the registry declared under the pipeline's `services`; `registry` names the service's instance. The plan may run in one, unpinned; `planner.pinned` names the image, pinned by its ref and digest, that pipelinegen's pinned steps run in
 - A branch's, a continuous, a timer's or a manual run may give a suite's prepare and batches a secret that writes (a token of the run's or one declared writing), as each of its builds is trusted; a run that may build a proposed change still gives none, and is refused one

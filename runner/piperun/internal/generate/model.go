@@ -104,6 +104,8 @@ type Job struct {
 type ImageNode struct {
 	Service string `yaml:"service"`
 	Name    string `yaml:"name"`
+	// Digest, when given, is the digest the name must resolve to: the node fails on any other.
+	Digest string `yaml:"digest,omitempty"`
 }
 
 // Hooks are steps run as the job ends: Failed when a step failed or errored, Stopped when a person
