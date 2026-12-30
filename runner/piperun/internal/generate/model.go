@@ -59,6 +59,9 @@ type Pipeline struct {
 	Triggers map[string]Trigger `yaml:"triggers"`
 	Jobs     map[string]Job     `yaml:"jobs"`
 	Hooks    *BuildHooks        `yaml:"hooks,omitempty"`
+	// Services are the service instances the pipeline uses, by local name: the registry its image
+	// nodes pull through.
+	Services map[string]map[string]string `yaml:"services,omitempty"`
 }
 
 // BuildHooks are steps a build runs once as it ends without running all of its work: Stopped when a
@@ -83,15 +86,24 @@ type Job struct {
 	If      string           `yaml:"if,omitempty"`
 	Needs   string           `yaml:"needs,omitempty"`
 	Inputs  map[string]Input `yaml:"inputs,omitempty"`
-	Timeout string           `yaml:"timeout"`
+	Timeout string           `yaml:"timeout,omitempty"`
 	// Matrix runs the job once per value; a step reads its value as PIPERUN_MATRIX_<KEY>.
 	Matrix map[string][]string `yaml:"matrix,omitempty"`
-	Steps  []Step              `yaml:"steps"`
+	Steps  []Step              `yaml:"steps,omitempty"`
 	Hooks  *Hooks              `yaml:"hooks,omitempty"`
 	Retry  *Retry              `yaml:"retry,omitempty"`
 	// Trust "pinned" holds the whole job to pinned tools: no checkout, no shell, no cache, only artifacts
 	// as inputs. In a change's build only such a job, or a pinned hook, gets a secret that writes.
 	Trust string `yaml:"trust,omitempty"`
+	// Image makes the job an image node: no steps, its one value an image of a registry service.
+	Image *ImageNode `yaml:"image,omitempty"`
+}
+
+// ImageNode is an image node's image: a name in a registry service, which a trusted worker resolves
+// to a digest once, as the node's decision.
+type ImageNode struct {
+	Service string `yaml:"service"`
+	Name    string `yaml:"name"`
 }
 
 // Hooks are steps run as the job ends: Failed when a step failed or errored, Stopped when a person

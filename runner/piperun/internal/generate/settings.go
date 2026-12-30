@@ -47,6 +47,9 @@ type Settings struct {
 	// one config share a namespace, and a repository built by two runners may want the same
 	// pipeline names on both.
 	Pipelines map[string]string `json:"pipelines"`
+	// Registry is the registry service's instance the images given by name are pulled through;
+	// "registry" when left out.
+	Registry string `json:"registry"`
 	// Integration is the key of the integration that imported the repository, such as github: a pull
 	// request's run then starts on the integration's pr event, as piperun takes changes there, rather
 	// than on the change trigger.
@@ -66,7 +69,13 @@ type Image struct {
 	Digest string `json:"digest" yaml:"digest"`
 	// Credential is the secret piperun pulls the image with from a private registry.
 	Credential string `json:"credential,omitempty" yaml:"credential,omitempty"`
+	// Name, in place of Ref, is the image's name in piperun's registry service, such as
+	// shop/shop-ci:sha256-<hex>: a step runs in it through an image node of the registry.
+	Name string `json:"name,omitempty" yaml:"-"`
 }
+
+// inRegistry is whether the image is pulled through the registry service's image node.
+func (i Image) inRegistry() bool { return i.Name != "" }
 
 // Program is the CI program: a Bazel target that the ci-build job builds with Bazelisk and hands
 // to the suites' batches, each of which runs `<program> batch <suite> /ci` on the batch pipelinegen
@@ -137,7 +146,9 @@ var (
 	sha256  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	version = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 	// label is a Bazel target in the main repository, which the build's shell names unquoted.
-	label = regexp.MustCompile(`^//[A-Za-z0-9_./-]*(:[A-Za-z0-9_.+-]+)?$`)
+	// registryName is an image in the registry service: its repository path and a tag.
+	registryName = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
+	label        = regexp.MustCompile(`^//[A-Za-z0-9_./-]*(:[A-Za-z0-9_.+-]+)?$`)
 	// backends are piperun's secret backends.
 	backends = []string{"sealed", "env", "file"}
 	// devices are those a piperun step may open without privilege.
@@ -177,6 +188,10 @@ func ReadSettings(config map[string]any) (Settings, error) {
 		s.Secrets.From = "sealed"
 	}
 
+	if s.Registry == "" {
+		s.Registry = "registry"
+	}
+
 	return s, s.check()
 }
 
@@ -200,14 +215,15 @@ func (s Settings) check() error {
 	}
 
 	for _, n := range sortedKeys(s.Images) {
-		im := s.Images[n]
-		if !name.MatchString(n) || im.Ref == "" || !digest.MatchString(im.Digest) {
-			bad("images.%s needs a piperun name, a ref and a sha256: digest", n)
-		}
+		errs = append(errs, s.Images[n].check(n)...)
+	}
 
-		if im.Credential != "" && !name.MatchString(im.Credential) {
-			bad("images.%s.credential %q is no piperun name", n, im.Credential)
-		}
+	if s.Images[s.Planner.Image].inRegistry() {
+		bad("planner.image %q is in the registry: pipelinegen's own steps are pinned, and a pinned step runs only in an image pinned by its ref and digest", s.Planner.Image)
+	}
+
+	if !name.MatchString(s.Registry) {
+		bad("registry %q is no piperun name", s.Registry)
 	}
 
 	errs = append(errs, s.Program.check(s.Images)...)
@@ -243,6 +259,35 @@ func (s Settings) check() error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// check checks an image entry: a ref and its digest, with a credential for a private registry, or a
+// name in piperun's registry service, whose tag may be its digest.
+func (i Image) check(n string) []error {
+	var errs []error
+
+	bad := func(format string, args ...any) {
+		errs = append(errs, fmt.Errorf("%w: %s", ErrSettings, fmt.Sprintf(format, args...)))
+	}
+
+	switch {
+	case !name.MatchString(n):
+		bad("images.%s: %q is no piperun name", n, n)
+	case i.inRegistry():
+		if i.Ref != "" || i.Credential != "" || !registryName.MatchString(i.Name) || i.Digest != "" && !digest.MatchString(i.Digest) {
+			bad("images.%s: a name in the registry, such as shop/shop-ci:sha256-<hex>, and no ref or credential", n)
+		}
+
+		if tag, ok := strings.CutPrefix(i.Name[strings.LastIndex(i.Name, ":")+1:], "sha256-"); ok && i.Digest != "" && i.Digest != "sha256:"+tag {
+			bad("images.%s: name %s names another digest than %s", n, i.Name, i.Digest)
+		}
+	case i.Ref == "" || !digest.MatchString(i.Digest):
+		bad("images.%s needs a ref and a sha256: digest, or a name in the registry", n)
+	case i.Credential != "" && !name.MatchString(i.Credential):
+		bad("images.%s.credential %q is no piperun name", n, i.Credential)
+	}
+
+	return errs
 }
 
 // checkSuites checks the settings given per suite: its devices and its batches.

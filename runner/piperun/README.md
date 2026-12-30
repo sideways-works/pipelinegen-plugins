@@ -166,6 +166,7 @@ plugins:
       images:
         golang: {ref: golang:1.27.4, digest: sha256:...}
         e2e: {ref: ghcr.io/example/shop-e2e:1f2e3d, digest: sha256:..., credential: registry_read}
+        ci: {name: "shop/shop-ci:sha256-<hex digest>"}
       program:
         target: //ci
         image: golang
@@ -181,7 +182,8 @@ plugins:
 | Key | What it is |
 |---|---|
 | `resource` | The repository's `git` resource: its `name` (default `source`), `remote`, and the `credential` secret piperun clones with |
-| `images` | The images steps run in, by the names the suites' `image`, the program and the planner give, each with its `ref` and `digest`, and for a private registry's the `credential` secret piperun pulls it with, which must only read |
+| `images` | The images steps run in, by the names the suites' `image`, the program and the planner give, each with its `ref` and `digest`, and for a private registry's the `credential` secret piperun pulls it with, which must only read. An image in piperun's `registry` service gives its `name` there instead, `<repository>/<image>:<tag>` such as `shop/shop-ci:sha256-<hex digest>` (a `digest` beside it must be the tag's): see [Images in piperun's registry](#images-in-piperuns-registry) |
+| `registry` | The `registry` service's instance those images are pulled through; `registry` when left out |
 | `program.target` | The CI program's Bazel label, such as `//ci`. Required |
 | `program.image` | The image `ci-build` runs in, one of `images`. Required |
 | `program.needs` | `ci-build`'s `needs` rule |
@@ -218,6 +220,21 @@ way: its batches run `./ci-bin/ci batch <suite> /ci` in the suite's
 files' scripts. The runner doesn't read the task files; what they say
 (their scripts, inputs, param defaults and time limits) is the program's to
 follow.
+
+### Images in piperun's registry
+
+A worker pulls an `images` entry without a credential, and piperun's
+`registry` service takes no anonymous reads, so a step runs in an image of
+the registry through an image node. For each image given by `name` that a
+pipeline's steps run in, the pipeline declares the registry
+(`services: {registry: {registry: <instance>}}`) and gets a job
+`image_<image>` (its dashes as underscores), `image: {service: registry,
+name: <name>}`, which a trusted worker resolves to a digest once, as the
+node's decision. Each job with such a step waits for the node, and the
+step runs in `${values.image_<image>.image}`. A pinned step runs only in
+an image pinned by its digest, so the planner's image, which pipelinegen's
+pinned steps run in, can't be one of the registry's; nor can a pinned
+step's of the include.
 
 ### The include
 

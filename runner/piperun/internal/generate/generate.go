@@ -29,6 +29,13 @@ const (
 	batchesSuffix = "-batches"
 )
 
+// An image of the registry service runs through an image node, imageNodePrefix and the image's name;
+// the pipeline names the registry serviceRegistry, as its plugin is named.
+const (
+	serviceRegistry = "registry"
+	imageNodePrefix = "image_"
+)
+
 // A pull request's run plans in two jobs, as the Concourse runner's planning job does in two tasks: plan
 // runs the change's code (Bazel reads its build files) and holds only secrets that don't write; write,
 // a pinned job, writes that plan and deals the suites, from the change it fetches itself, as a pinned
@@ -220,6 +227,10 @@ func Generate(s plugin.Spec, set Settings) (File, []string, error) {
 	}
 
 	for _, n := range g.images {
+		if set.Images[n].inRegistry() {
+			continue
+		}
+
 		f.Images[n] = set.Images[n]
 
 		if err := g.pullCredential(n); err != nil {
@@ -554,12 +565,95 @@ func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
 		p.Jobs[jobPlan] = g.proposedPlan(r, trigName, suites)
 		p.Jobs[jobWrite] = g.write(r, trigName, deals, suites)
 
-		return p, g.readOnly(r)
+		return p, errors.Join(g.readOnly(r), g.imageNodes(r.Name, &p))
 	}
 
 	p.Jobs[jobPlan] = g.plan(r, trigName, deals, suites)
 
-	return p, nil
+	return p, g.imageNodes(r.Name, &p)
+}
+
+// imageNodes gives each image of the registry service that the pipeline's steps run in an image node
+// of its own, which every job of those steps waits for, and has the steps run in the node's image: a
+// worker pulls the registry only through such a node, by the digest it resolved. A pinned step runs
+// only in an image pinned by its digest, so it can't run in one.
+func (g *gen) imageNodes(run string, p *Pipeline) error {
+	nodes := map[string]Job{}
+
+	for _, jn := range sortedKeys(p.Jobs) {
+		job := p.Jobs[jn]
+		uses := map[string]bool{}
+
+		lists := []*[]Step{&job.Steps}
+		if job.Hooks != nil {
+			lists = append(lists, &job.Hooks.Failed, &job.Hooks.Stopped, &job.Hooks.Always)
+		}
+
+		for _, list := range lists {
+			for i := range *list {
+				st := &(*list)[i]
+				if !g.set.Images[st.Image].inRegistry() {
+					continue
+				}
+
+				if st.Trust == trustPinned || job.Trust == trustPinned {
+					return fmt.Errorf("%w: run %s, job %s: a pinned step runs only in an image pinned by its digest, not image %s of the registry", ErrSpec, run, jn, st.Image)
+				}
+
+				node := imageNode(st.Image)
+				if !name.MatchString(node) {
+					return fmt.Errorf("%w: run %s: image %s gives no piperun job's name for its image node", ErrSpec, run, st.Image)
+				}
+
+				n := nodes[node]
+				n.Image = &ImageNode{Service: serviceRegistry, Name: g.set.Images[st.Image].Name}
+				nodes[node] = n
+				uses[node] = true
+				st.Image = "${values." + node + ".image}"
+			}
+		}
+
+		for _, node := range sortedKeys(uses) {
+			job.After = append(job.After, After{Job: node})
+			n := nodes[node]
+			n.On = union(n.On, job.On)
+			nodes[node] = n
+		}
+
+		p.Jobs[jn] = job
+	}
+
+	for _, node := range sortedKeys(nodes) {
+		if _, ok := p.Jobs[node]; ok {
+			return fmt.Errorf("%w: run %s: the image node %s would take a job's name", ErrSpec, run, node)
+		}
+
+		if _, ok := p.Triggers[node]; ok {
+			return fmt.Errorf("%w: run %s: the image node %s would take a trigger's name", ErrSpec, run, node)
+		}
+
+		p.Jobs[node] = nodes[node]
+	}
+
+	if len(nodes) > 0 {
+		p.Services = map[string]map[string]string{serviceRegistry: {serviceRegistry: g.set.Registry}}
+	}
+
+	return nil
+}
+
+// imageNode is the name of the image node of an image of the registry, which a value's path names.
+func imageNode(image string) string { return imageNodePrefix + strings.ReplaceAll(image, "-", "_") }
+
+// union is a and those of b it lacks, in order.
+func union(a, b []string) []string {
+	for _, v := range b {
+		if !slices.Contains(a, v) {
+			a = append(a, v)
+		}
+	}
+
+	return a
 }
 
 // stopped is the pipeline's stopped hook: a build a person stopped, or a newer head of its change

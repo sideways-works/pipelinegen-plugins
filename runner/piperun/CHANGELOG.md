@@ -8,6 +8,7 @@ Every release of piperun-runner, newest first. The format follows
 
 ### Added
 
+- `images.<name>.name`: an image in piperun's `registry` service (`<repository>/<image>:<tag>`), which the steps run in through an image node of the registry that their jobs wait for, with the registry declared under the pipeline's `services`; `registry` names the service's instance. The planner's image can't be one, as pinned steps run only in an image pinned by its digest
 - A branch's, a continuous, a timer's or a manual run may give a suite's prepare and batches a secret that writes (a token of the run's or one declared writing), as each of its builds is trusted; a run that may build a proposed change still gives none, and is refused one
 - A suite of Concourse task files (`prepare` and `run_slice`) runs as a suite of steps does: each batch runs `./ci-bin/ci batch <suite> /ci` in the suite's image, and the CI program runs the task files' scripts
 - `batches` in the runner's config: per suite, the width of its matrix and the most `deal` deals, 1 to 64, for a suite whose `batches`, `batch_minutes` or `batch_limit` deals it more than its `parallel`

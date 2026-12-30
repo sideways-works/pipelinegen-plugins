@@ -124,7 +124,12 @@ func TestPiperunValidatesTheFile(t *testing.T) {
 	s.Runs[2].Trigger.LabelsWithout = nil
 	_, integration := generated(t, s, set)
 
-	for name, text := range map[string][]byte{"merged": merged, "alone": alone, "integration": integration} {
+	// a suite's image in the registry service, through an image node
+	s, set = fixture(t)
+	set.Images["node"] = Image{Name: registryNode}
+	_, registry := generated(t, s, set)
+
+	for name, text := range map[string][]byte{"merged": merged, "alone": alone, "integration": integration, "registry": registry} {
 		file := filepath.Join(t.TempDir(), FileName)
 		if err := os.WriteFile(file, text, 0o600); err != nil {
 			t.Fatal(err)
@@ -1134,5 +1139,69 @@ func TestAProposedRunsBatchHoldsNoWritingSecret(t *testing.T) {
 		if _, _, err := Generate(s, set); !errors.Is(err, ErrSpec) || !strings.Contains(fmt.Sprint(err), "proposed change") {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+const registryNode = "shop/node-ci:sha256-1111111111111111111111111111111111111111111111111111111111111111"
+
+// A step whose image is in piperun's registry service runs in the image an image node of the registry
+// resolved, and its job waits for that node; the registry's image is left out of images.
+func TestAnImageInTheRegistryRunsThroughItsImageNode(t *testing.T) {
+	s, set := fixture(t)
+	set.Images["node"] = Image{Name: registryNode}
+	f, _ := generated(t, s, set)
+
+	if _, ok := f.Images["node"]; ok {
+		t.Errorf("images: %v", f.Images)
+	}
+
+	for _, pipeline := range []string{"main", "pr"} {
+		p := f.Pipelines[pipeline]
+
+		if got := p.Services[serviceRegistry]; got[serviceRegistry] != "registry" {
+			t.Errorf("%s: services %v", pipeline, p.Services)
+		}
+
+		node := p.Jobs["image_node"]
+		if node.Image == nil || *node.Image != (ImageNode{Service: serviceRegistry, Name: registryNode}) || len(node.On) != 1 || len(node.Steps) > 0 {
+			t.Errorf("%s: the image node %+v", pipeline, node)
+		}
+
+		web := p.Jobs["web"+batchesSuffix]
+		if web.Steps[1].Image != "${values.image_node.image}" || !slices.Contains(web.After, After{Job: "image_node"}) {
+			t.Errorf("%s: web's batch runs in %s after %v", pipeline, web.Steps[1].Image, web.After)
+		}
+
+		if slices.Contains(p.Jobs["go"+batchesSuffix].After, After{Job: "image_node"}) {
+			t.Errorf("%s: go's batch waits for the image node", pipeline)
+		}
+	}
+
+	if _, ok := f.Pipelines["nightly"].Jobs["image_node"]; ok {
+		t.Error("nightly, whose steps don't run in it, has the image node")
+	}
+}
+
+func TestTheRegistrysImagesAreCheckedStrictly(t *testing.T) {
+	for name, im := range map[string]Image{
+		"a ref beside":        {Name: registryNode, Ref: "node:24"},
+		"a credential beside": {Name: registryNode, Credential: "ghcr_read"},
+		"no tag":              {Name: "shop/node-ci"},
+		"another digest":      {Name: registryNode, Digest: "sha256:" + strings.Repeat("2", 64)},
+	} {
+		if errs := im.check("node"); len(errs) == 0 {
+			t.Errorf("%s: no error", name)
+		}
+	}
+
+	if errs := (Image{Name: registryNode, Digest: "sha256:" + strings.Repeat("1", 64)}).check("node"); len(errs) > 0 {
+		t.Errorf("its own digest: %v", errs)
+	}
+
+	_, set := fixture(t)
+	set.Images["golang"] = Image{Name: registryNode}
+
+	if err := set.check(); !errors.Is(err, ErrSettings) || !strings.Contains(err.Error(), "planner.image") {
+		t.Errorf("a planner in the registry: %v", err)
 	}
 }
