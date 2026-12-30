@@ -1,0 +1,81 @@
+# This repository's CI on piperun, the suites of pipelinegen.yaml as native
+# jobs: a job per suite, named after it, runs every slice carrying the suite's
+# tag (slice-plugins-<suite>), each as `bazelisk run <its label>` with the
+# tools MODULE.bazel pins, and fails when one didn't pass. No job plans or
+# narrows, so every build runs every slice. Plugins are released by hand
+# (RELEASING.md); no job here publishes anything.
+version: 2
+images:
+  golang:
+    ref: golang:1.27.5
+    digest: sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a
+tools:
+  bazelisk:
+    url: https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-linux-amd64
+    sha256: a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8
+caches:
+  plugins: {shared: false}
+
+pipelines:
+  main:
+    triggers:
+      push: {uses: github, with: {event: commit, branches: [main]}}
+      manual: {uses: manual, with: {branch: main}}
+    notify:
+      - status: {}
+    jobs:
+      lint: &suite
+        on: [push, manual]
+        timeout: 2h
+        steps:
+          - uses: git
+          - name: slices
+            image: golang
+            tools: [bazelisk]
+            caches: {plugins: /cache}
+            env:
+              GOFLAGS: -trimpath
+              GOCACHE: /cache/go-build
+              GOMODCACHE: /cache/mod
+              XDG_CACHE_HOME: /cache/xdg
+              npm_config_cache: /cache/npm
+            shell: |
+              git config --global --add safe.directory '*'
+              export PATH="/piperun/tools:$PATH"
+              # Bazel's output at a path of its own per suite, since Bazel names
+              # an output base after the checkout's path
+              bazel() { bazelisk --output_user_root=/cache/bazel/root --output_base="/cache/bazel/$PIPERUN_JOB" "$@"; }
+              trap 'bazel shutdown' EXIT
+              labels=$(bazel query --noshow_progress "attr(tags, '[\[ ]slice-plugins-$PIPERUN_JOB[,\]]', //...)")
+              [ -n "$labels" ] || { echo "no slice carries slice-plugins-$PIPERUN_JOB" >&2; exit 1; }
+              failed=""
+              for label in $labels; do
+                echo "== $label"
+                bazel run "$label" || failed="$failed $label"
+              done
+              [ -z "$failed" ] || { echo "did not pass:$failed" >&2; exit 1; }
+      correlator: *suite
+      driver: *suite
+      forge: *suite
+      runner: *suite
+      sbom: *suite
+      store: *suite
+      templates: *suite
+      tools: *suite
+
+  nightly:
+    triggers:
+      nightly: {uses: cron, with: {schedule: "0 3 * * *", location: Europe/Berlin, window: 60m, branch: main, always: true}}
+      manual: {uses: manual, with: {branch: main}}
+    notify:
+      - status: {}
+    jobs:
+      lint: &nightly-suite {<<: *suite, on: [nightly, manual]}
+      correlator: *nightly-suite
+      driver: *nightly-suite
+      forge: *nightly-suite
+      runner: *nightly-suite
+      sbom: *nightly-suite
+      store: *nightly-suite
+      templates: *nightly-suite
+      tools: *nightly-suite
