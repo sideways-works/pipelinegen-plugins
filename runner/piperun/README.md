@@ -32,7 +32,7 @@ For each run, a pipeline with one trigger and these jobs, each starting
 |---|---|
 | `plan` | `pipelinegen plan` for the commit, in one step as the Concourse runner plans a branch's; for a branch or continuous run with `--gate`, so the commit is handed on only when this build wrote its plan, and a commit planned before starts no suite. Then, per suite, a pinned step, `pipelinegen deal`, that deals it as the Concourse runner's `start` task: it writes the suite's gate, and when it is open records the start and deals the selected slices, once for every batch, with the config and the tested commit beside them. Each suite's dealing is an output named after the suite. A plan job that failed or was stopped (its `hooks.failed` and `hooks.stopped`) ends each suite of the run with `pipelinegen report suite`, as the Concourse runner's `report-error` ends a suite job that broke or was aborted, so no status the plan posted stays pending. |
 | `ci-build` | The CI program's Bazel target, built with the pinned Bazelisk in a cache of its own (`ci-bazel`), and handed on as the output `ci` (the directory `ci-bin`) |
-| `<suite>-batches` | After `plan` and `ci-build`, and only when the suite's gate is open (`if: values.plan.gate_<suite>.length > 0`): a `matrix` of the suite's batches, `batch: ["0", ..., "N-1"]` for its `parallel` N (4 unless set; no matrix for one), numbered as pipelinegen numbers them. Its step runs pipelinegen's batch `PIPERUN_MATRIX_BATCH` through the CI program, `./ci-bin/ci batch <suite> /ci`; a batch past those pipelinegen dealt ends at once. An `always` hook runs `pipelinegen report batch-end` for the batch, however the step ended. |
+| `<suite>-batches` | After `plan` and `ci-build`, and only when the suite's gate is open (`if: values.plan.gate_<suite>.length > 0`): a `matrix` of the suite's batches, `batch: ["0", ..., "N-1"]` for the config's `batches` N for the suite, else its `parallel` N (4 unless set; no matrix for one), numbered as pipelinegen numbers them. Its step runs pipelinegen's batch `PIPERUN_MATRIX_BATCH` through the CI program, `./ci-bin/ci batch <suite> /ci`; a batch past those pipelinegen dealt ends at once. An `always` hook runs `pipelinegen report batch-end` for the batch, however the step ended. |
 | `<suite>` | After `plan` and the suite's batches however they ended (`when: ended`): `pipelinegen report suite`, which writes the suite's end and status, and fails when the suite didn't pass. A branch or continuous run ends a suite only when the plan handed the commit on. |
 
 A build a person stopped, or one a newer head of its change superseded,
@@ -160,6 +160,7 @@ plugins:
       resource: {name: source, remote: https://github.com/example/shop.git, credential: github_read}
       images:
         golang: {ref: golang:1.27.4, digest: sha256:...}
+        e2e: {ref: ghcr.io/example/shop-e2e:1f2e3d, digest: sha256:..., credential: registry_read}
       program:
         target: //ci
         image: golang
@@ -167,6 +168,7 @@ plugins:
       planner: {image: golang, needs: "w.labels.includes('trusted')"}
       needs: {default: "w.memory.total >= 8 * GiB", e2e: "w.memory.total >= 16 * GiB"}
       devices: {sandboxes: [/dev/kvm]}
+      batches: {e2e: 32}
       secrets: {from: sealed}
       include: ci/piperun-include.yaml
 ```
@@ -174,7 +176,7 @@ plugins:
 | Key | What it is |
 |---|---|
 | `resource` | The repository's `git` resource: its `name` (default `source`), `remote`, and the `credential` secret piperun clones with |
-| `images` | The images steps run in, by the names the suites' `image`, the program and the planner give, each with its `ref` and `digest` |
+| `images` | The images steps run in, by the names the suites' `image`, the program and the planner give, each with its `ref` and `digest`, and for a private registry's the `credential` secret piperun pulls it with, which must only read |
 | `program.target` | The CI program's Bazel label, such as `//ci`. Required |
 | `program.image` | The image `ci-build` runs in, one of `images`. Required |
 | `program.needs` | `ci-build`'s `needs` rule |
@@ -183,6 +185,7 @@ plugins:
 | `planner` | The `image` and `needs` rule of pipelinegen's own steps; the program's when left out |
 | `needs` | piperun's `needs` rule per suite's batches, `default` for the rest |
 | `devices` | Per suite, the devices its batches' step opens without privilege: `/dev/kvm`, `/dev/fuse` or `/dev/net/tun` |
+| `batches` | Per suite, how many batches its matrix runs, 1 to 64, where not its `parallel`: for a suite whose `batches`, `batch_minutes` or `batch_limit` in `pipelinegen.yaml` deals it more. `deal --most` takes the same number, so a dealing past it fails, saying so, and a batch pipelinegen didn't deal ends at once after its checkout |
 | `secrets.from` | Where piperun finds the secrets: `sealed` (the default), `env` or `file`; each secret's key is its var's name in `pipelinegen.yaml` |
 | `secrets.declare` | Per var, piperun's declaration of that secret, written into `secrets:` as given in place of the `secrets.from` one: for a secret no such backend holds, such as `{from: github-app, permissions: {contents: read}, repositories: [...]}`, a token piperun mints per build. It writes when its `writes` says so, or, for `github-app`, when a permission is more than `read` or none is given. A batch may hold one that only reads. A declaration no step holds, or one that only reads where pipelinegen's own steps write with it, is refused |
 | `include` | A native `piperun.yaml` fragment of the repository's, relative to its root, merged into the file |
@@ -204,6 +207,13 @@ task file does: `slice setup-end` once its set-up is done, `slice list`,
 and `slice start` and `slice end` around each slice, writing each slice's
 result under `/ci/result`.
 
+A suite of Concourse task files (`prepare` and `run_slice`) runs the same
+way: its batches run `./ci-bin/ci batch <suite> /ci` in the suite's
+`image`, prepare and slices in one step, and the program runs the task
+files' scripts. The runner doesn't read the task files; what they say
+(their scripts, inputs, param defaults and time limits) is the program's to
+follow.
+
 ### The include
 
 The fragment is a `piperun.yaml` of its own (`version: 2`) holding what the
@@ -224,16 +234,17 @@ not do what the config says:
 - a forge's run, and a pull request's run that records: its batch's end
   observes the head's checkout, not the merge the slices ran on;
 - a suite with whole-suite checks, which are Concourse tasks;
-- a suite of task files (`run_slice`): on piperun a suite runs by its
-  steps, through the CI program;
+- a suite with neither steps nor a `run_slice`;
 - a suite whose prepare runs in another image than its slices, since a
   batch prepares and runs in one step;
-- a suite whose `parallel` is above 64, the most a piperun matrix runs.
+- a suite whose `parallel`, or the config's `batches` for it, is above 64,
+  the most a piperun matrix runs.
 
-A suite whose `batches` or `batch_minutes` makes pipelinegen deal more
-batches than its `parallel` can't be told from the spec, which carries
-`parallel` alone: the dealing (`deal --most`) fails for it, saying so, rather
-than leave the batches past the matrix unrun.
+A suite whose `batches`, `batch_minutes` or `batch_limit` makes pipelinegen
+deal more batches than its `parallel` can't be told from the spec, which
+carries `parallel` alone: give it the config's `batches`. Without it the
+dealing (`deal --most`) fails for such a suite, saying so, rather than
+leave the batches past the matrix unrun.
 
 The suites' packages and cached images are left to the CI program: the
 runner doesn't report `packages`, and pipelinegen says so.

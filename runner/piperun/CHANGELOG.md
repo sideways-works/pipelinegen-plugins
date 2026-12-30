@@ -8,6 +8,9 @@ Every release of piperun-runner, newest first. The format follows
 
 ### Added
 
+- A suite of Concourse task files (`prepare` and `run_slice`) runs as a suite of steps does: each batch runs `./ci-bin/ci batch <suite> /ci` in the suite's image, and the CI program runs the task files' scripts
+- `batches` in the runner's config: per suite, the width of its matrix and the most `deal` deals, 1 to 64, for a suite whose `batches`, `batch_minutes` or `batch_limit` deals it more than its `parallel`
+- `images.<name>.credential`: the secret piperun pulls a private registry's image with, declared as a secret that only reads; one that writes is refused
 - `secrets.declare`: a secret's piperun declaration, written as given in place of the `secrets.from` default, for a backend such as `github-app` whose tokens piperun mints per build; whether it writes follows its declaration
 - A stopped or superseded build ends its run: the pipeline's `hooks.stopped` runs `pipelinegen end --trigger` as a pinned tool with the run's tokens, from the checkout on a branch and fetching the change from the run's remote for a pull request, so the statuses the run posted end and a continuous run's next build no longer waits for a stopped round (requires pipelinegen v0.13.0-rc.30 and piperun v0.1.0-rc.18)
 - `integration` in the runner's config: on a repository an integration imported, a pull request's run starts on the integration's `pr` event with `rebuild_on_base`, and a filter the event can't say is refused

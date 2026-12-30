@@ -36,6 +36,10 @@ type Settings struct {
 	// Devices are the devices a suite's step opens without privilege, by suite: /dev/kvm,
 	// /dev/fuse or /dev/net/tun.
 	Devices map[string][]string `json:"devices"`
+	// Batches are how many batches a suite's matrix runs, by suite, 1 to 64, where pipelinegen may deal
+	// it more than its parallel (its batches, batch_minutes or batch_limit): pipelinegen deals the
+	// suite at most that many, and a batch it didn't deal ends at once.
+	Batches map[string]int `json:"batches"`
 	// Include is a piperun.yaml fragment of the repository's, relative to its root, merged into the
 	// file.
 	Include string `json:"include"`
@@ -60,6 +64,8 @@ type Resource struct {
 type Image struct {
 	Ref    string `json:"ref"    yaml:"ref"`
 	Digest string `json:"digest" yaml:"digest"`
+	// Credential is the secret piperun pulls the image with from a private registry.
+	Credential string `json:"credential,omitempty" yaml:"credential,omitempty"`
 }
 
 // Program is the CI program: a Bazel target that the ci-build job builds with Bazelisk and hands
@@ -198,6 +204,10 @@ func (s Settings) check() error {
 		if !name.MatchString(n) || im.Ref == "" || !digest.MatchString(im.Digest) {
 			bad("images.%s needs a piperun name, a ref and a sha256: digest", n)
 		}
+
+		if im.Credential != "" && !name.MatchString(im.Credential) {
+			bad("images.%s.credential %q is no piperun name", n, im.Credential)
+		}
 	}
 
 	errs = append(errs, s.Program.check(s.Images)...)
@@ -216,13 +226,7 @@ func (s Settings) check() error {
 		}
 	}
 
-	for _, suite := range sortedKeys(s.Devices) {
-		for _, d := range s.Devices[suite] {
-			if !slices.Contains(devices, d) {
-				bad("devices.%s: %q is none of %s", suite, d, strings.Join(devices, ", "))
-			}
-		}
-	}
+	errs = append(errs, s.checkSuites()...)
 
 	if s.Integration != "" && !name.MatchString(s.Integration) {
 		bad("integration %q is no piperun name", s.Integration)
@@ -239,6 +243,31 @@ func (s Settings) check() error {
 	}
 
 	return errors.Join(errs...)
+}
+
+// checkSuites checks the settings given per suite: its devices and its batches.
+func (s Settings) checkSuites() []error {
+	var errs []error
+
+	bad := func(format string, args ...any) {
+		errs = append(errs, fmt.Errorf("%w: %s", ErrSettings, fmt.Sprintf(format, args...)))
+	}
+
+	for _, suite := range sortedKeys(s.Devices) {
+		for _, d := range s.Devices[suite] {
+			if !slices.Contains(devices, d) {
+				bad("devices.%s: %q is none of %s", suite, d, strings.Join(devices, ", "))
+			}
+		}
+	}
+
+	for _, suite := range sortedKeys(s.Batches) {
+		if n := s.Batches[suite]; n < 1 || n > maxMatrix {
+			bad("batches.%s %d: piperun runs a matrix of 1 to %d batches", suite, n, maxMatrix)
+		}
+	}
+
+	return errs
 }
 
 func (p Program) check(images map[string]Image) []error {

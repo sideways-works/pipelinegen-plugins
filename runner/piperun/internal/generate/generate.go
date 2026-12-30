@@ -183,6 +183,12 @@ func Generate(s plugin.Spec, set Settings) (File, []string, error) {
 		}
 	}
 
+	for _, suite := range sortedKeys(set.Batches) {
+		if _, ok := g.suites[suite]; !ok {
+			errs = append(errs, fmt.Errorf("%w: batches.%s names no suite of the config", ErrSpec, suite))
+		}
+	}
+
 	names, err := pipelineNames(s.Runs, set.Pipelines)
 	errs = append(errs, err)
 
@@ -215,6 +221,10 @@ func Generate(s plugin.Spec, set Settings) (File, []string, error) {
 
 	for _, n := range g.images {
 		f.Images[n] = set.Images[n]
+
+		if err := g.pullCredential(n); err != nil {
+			return File{}, nil, err
+		}
 	}
 
 	f.Caches = g.caches
@@ -417,6 +427,23 @@ func (g *gen) image(name string) error {
 		g.images = append(g.images, name)
 		slices.Sort(g.images)
 	}
+
+	return nil
+}
+
+// pullCredential declares the secret piperun pulls the image with, from a private registry: one that
+// only reads, as a pull needs no more.
+func (g *gen) pullCredential(image string) error {
+	c := g.set.Images[image].Credential
+	if c == "" {
+		return nil
+	}
+
+	if d, ok := g.set.Secrets.Declare[c]; g.writers[c] || slices.Contains(g.writingVars(), c) || ok && declaredWrites(d) {
+		return fmt.Errorf("%w: images.%s: credential %s writes; a pull needs a secret that only reads", ErrSpec, image, c)
+	}
+
+	g.secret(c, false)
 
 	return nil
 }
@@ -971,13 +998,13 @@ func (g *gen) suite(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuit
 	where := "run " + r.Name + ", suite " + su.Name
 
 	switch {
-	case su.Steps == nil:
-		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s runs a Concourse task file (run_slice); on piperun give the suite steps, which the CI program runs", ErrSpec, where)
+	case su.Steps == nil && su.RunSlice == "":
+		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s has neither steps nor a run_slice for the CI program to run", ErrSpec, where)
 	case len(su.WholeSuite) > 0:
 		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s: its whole-suite checks are Concourse tasks, which piperun can't run yet", ErrSpec, where)
 	case su.Image == "":
 		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s has no image", ErrSpec, where)
-	case su.Steps.PrepareImage != "" && su.Steps.PrepareImage != su.Image:
+	case su.Steps != nil && su.Steps.PrepareImage != "" && su.Steps.PrepareImage != su.Image:
 		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s prepares in image %s and runs its slices in %s; on piperun a batch prepares and runs in one step's container, so in one image", ErrSpec, where, su.Steps.PrepareImage, su.Image)
 	case rs.Minutes <= 0:
 		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s has no time limit", ErrSpec, where)
@@ -1036,9 +1063,9 @@ func (g *gen) deal(r plugin.SpecRun, suite string, n int) Step {
 // batch's end. Each piperun step is a container of its own, with only the work directory and the caches kept
 // between steps, so the prepare and the slices run in one.
 func (g *gen) batches(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuite, trigger string) (Job, error) {
-	n := cmp.Or(su.Parallel, defaultParallel)
+	n := g.width(su)
 	if n < 1 || n > maxMatrix {
-		return Job{}, fmt.Errorf("%w: parallel %d; piperun runs a matrix of 1 to %d batches", ErrSpec, n, maxMatrix)
+		return Job{}, fmt.Errorf("%w: %d batches; piperun runs a matrix of 1 to %d, so set the runner config's batches.%s within it", ErrSpec, n, maxMatrix, su.Name)
 	}
 
 	run, err := g.batchStep(r, rs, su)
@@ -1068,6 +1095,17 @@ func (g *gen) batches(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSu
 	}
 
 	return job, nil
+}
+
+// width is how many batches the suite's matrix runs: the runner config's batches for the suite, else
+// its parallel. piperun's matrix is fixed when the file is written, and the spec doesn't carry the
+// suite's batches, batch_minutes or batch_limit, by which pipelinegen may deal more than parallel.
+func (g *gen) width(su plugin.SpecSuite) int {
+	if n, ok := g.set.Batches[su.Name]; ok {
+		return n
+	}
+
+	return cmp.Or(su.Parallel, defaultParallel)
 }
 
 // batchIndex is pipelinegen's number of the step's batch, its matrix value, 0 without a matrix. A

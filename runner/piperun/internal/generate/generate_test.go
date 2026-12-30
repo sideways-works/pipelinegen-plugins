@@ -161,7 +161,7 @@ func TestEverySuiteRunsInItsBatches(t *testing.T) {
 				continue
 			}
 
-			n := cmp.Or(parallel[rs.Suite], defaultParallel)
+			n := cmp.Or(set.Batches[rs.Suite], parallel[rs.Suite], defaultParallel)
 
 			var want []string
 			for i := 0; i < n && n > 1; i++ {
@@ -591,7 +591,7 @@ func TestAJobAfterASuiteWaitsForItsEnd(t *testing.T) {
 
 func TestWhatPiperunCantRunIsRefusedByName(t *testing.T) {
 	for name, change := range map[string]func(*plugin.Spec, *Settings){
-		"a task file suite": func(s *plugin.Spec, _ *Settings) { s.Suites[0].Steps = nil; s.Suites[0].RunSlice = "ci/go.yml" },
+		"a suite with nothing to run": func(s *plugin.Spec, _ *Settings) { s.Suites[0].Steps = nil },
 		"a forge's changes": func(s *plugin.Spec, _ *Settings) {
 			s.Runs[0].Trigger = plugin.SpecTrigger{Kind: plugin.TriggerPullRequests, Base: "main", Forge: "forgejo"}
 		},
@@ -610,6 +610,12 @@ func TestWhatPiperunCantRunIsRefusedByName(t *testing.T) {
 		},
 		"a prepare in another image": func(s *plugin.Spec, _ *Settings) { s.Suites[2].Steps.PrepareImage = "golang" },
 		"more batches than a matrix": func(s *plugin.Spec, _ *Settings) { s.Suites[0].Parallel = maxMatrix + 1 },
+		"batches for no suite":       func(_ *plugin.Spec, set *Settings) { set.Batches = map[string]int{"rust": 8} },
+		"a pull credential that writes": func(s *plugin.Spec, set *Settings) {
+			im := set.Images["node"]
+			im.Credential = s.GitHub.Tokens[plugin.PurposeStore]
+			set.Images["node"] = im
+		},
 		"a param of pipelinegen's": func(s *plugin.Spec, _ *Settings) {
 			s.Runs[0].Suites[0].Params = map[string]string{envBatch: "9"}
 		},
@@ -718,6 +724,11 @@ func TestTheConfigIsReadStrictly(t *testing.T) {
 		"an include out":   func(c map[string]any) { c["include"] = "../other/piperun.yaml" },
 		"an include root":  func(c map[string]any) { c["include"] = "/etc/piperun.yaml" },
 		"an integration":   func(c map[string]any) { c["integration"] = "Git Hub" },
+		"no batches":       func(c map[string]any) { c["batches"] = map[string]any{"go": 0} },
+		"too many batches": func(c map[string]any) { c["batches"] = map[string]any{"go": maxMatrix + 1} },
+		"a pull credential": func(c map[string]any) {
+			c["images"] = map[string]any{"g": map[string]any{"ref": "g", "digest": "sha256:" + strings.Repeat("0", 64), "credential": "Read Token"}}
+		},
 	} {
 		c := good()
 		change(c)
@@ -982,4 +993,91 @@ func TestADeclaredSecretIsWrittenAsTheConfigGivesIt(t *testing.T) {
 	if got := back.Secrets[s.GitHub.Tokens[plugin.PurposeStore]]; got["from"] != "sealed" || got["writes"] != true {
 		t.Errorf("an undeclared secret is %v", got)
 	}
+}
+
+// A suite of Concourse task files runs as a suite of steps does: its batches through the CI program,
+// which runs the task files' scripts, its prepare in the same step and the suite's image.
+func TestATaskFileSuiteRunsThroughTheProgram(t *testing.T) {
+	s, set := fixture(t)
+	steps, _ := generated(t, s, set)
+
+	for _, i := range []int{0, 1, 2} {
+		s.Suites[i].Steps, s.Suites[i].RunSlice = nil, "ci/tasks/"+s.Suites[i].Name+"-slice.yml"
+	}
+
+	s.Suites[2].Prepare = "ci/tasks/web-prepare.yml"
+	tasks, _ := generated(t, s, set)
+
+	for _, suite := range []string{"go", "sandboxes", "web"} {
+		job := suite + batchesSuffix
+
+		if !reflect.DeepEqual(tasks.Pipelines["main"].Jobs[job], steps.Pipelines["main"].Jobs[job]) {
+			t.Errorf("%s: %+v", job, tasks.Pipelines["main"].Jobs[job])
+		}
+	}
+
+	if st := tasks.Pipelines["main"].Jobs["web"+batchesSuffix].Steps[1]; !strings.HasSuffix(st.Shell, program+" batch web "+taskDir+"\n") || !st.Nested || st.Image != "node" {
+		t.Errorf("web's batch: nested %v, image %s, %q", st.Nested, st.Image, st.Shell)
+	}
+}
+
+// pipelinegen may deal a suite more batches than its parallel, by its batches, batch_minutes or
+// batch_limit, which the spec doesn't carry: the runner config's batches sets the matrix's width and
+// the most deal deals.
+func TestTheMatrixIsAsWideAsTheConfigsBatches(t *testing.T) {
+	s, set := fixture(t)
+	set.Batches = map[string]int{"go": 24, "web": 1}
+	f, _ := generated(t, s, set)
+	main := f.Pipelines["main"]
+
+	if got := main.Jobs["go"+batchesSuffix].Matrix[matrixKey]; len(got) != 24 || got[23] != "23" {
+		t.Errorf("go's matrix: %v", got)
+	}
+
+	if got := main.Jobs["web"+batchesSuffix].Matrix; got != nil {
+		t.Errorf("web's matrix: %v", got)
+	}
+
+	for suite, most := range map[string]string{"go": "24", "web": "1", "sandboxes": "1"} {
+		run := stepNamed(t, main.Jobs[jobPlan], "deal "+suite).Run
+		if i := slices.Index(run, "--most"); i < 0 || run[i+1] != most {
+			t.Errorf("deal %s: %v", suite, run)
+		}
+	}
+}
+
+// A private image is pulled with its credential, a secret that only reads.
+func TestAPrivateImageIsPulledWithItsCredential(t *testing.T) {
+	s, set := fixture(t)
+	im := set.Images["node"]
+	im.Credential = "registry_read"
+	set.Images["node"] = im
+	f, _ := generated(t, s, set)
+
+	if got := f.Images["node"].Credential; got != "registry_read" {
+		t.Errorf("credential %q", got)
+	}
+
+	if got, ok := f.Secrets["registry_read"]; !ok || got.Writes || got.Key != "registry_read" {
+		t.Errorf("secret %+v", got)
+	}
+
+	if got := f.Images["golang"].Credential; got != "" {
+		t.Errorf("golang's credential %q", got)
+	}
+}
+
+// stepNamed is the job's step of that name.
+func stepNamed(t *testing.T, job Job, name string) Step {
+	t.Helper()
+
+	for _, st := range job.Steps {
+		if st.Name == name {
+			return st
+		}
+	}
+
+	t.Fatalf("no step %q", name)
+
+	return Step{}
 }

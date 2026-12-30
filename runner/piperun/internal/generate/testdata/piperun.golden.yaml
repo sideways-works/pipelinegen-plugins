@@ -7,6 +7,7 @@ images:
   node:
     ref: node:24
     digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+    credential: registry_read
 caches:
   ci-bazel:
     shared: false
@@ -31,6 +32,9 @@ secrets:
     from: sealed
     key: github_store
     writes: true
+  registry_read:
+    from: sealed
+    key: registry_read
   web_test_key:
     from: sealed
     key: web_test_key
@@ -343,7 +347,7 @@ pipelines:
               - --handoff
               - .pipelinegen/handoff/gate.json
               - --most
-              - "2"
+              - "6"
             image: golang
             env:
               PIPELINEGEN_PIPELINE_STEP: "1"
@@ -704,6 +708,10 @@ pipelines:
           batch:
             - "0"
             - "1"
+            - "2"
+            - "3"
+            - "4"
+            - "5"
         steps:
           - uses: git
           - name: web
@@ -1647,6 +1655,10 @@ pipelines:
           batch:
             - "0"
             - "1"
+            - "2"
+            - "3"
+            - "4"
+            - "5"
         steps:
           - uses: git
           - name: web
@@ -1858,7 +1870,7 @@ pipelines:
               - --handoff
               - .pipelinegen/handoff/gate.json
               - --most
-              - "2"
+              - "6"
             image: golang
             env:
               PIPELINEGEN_PIPELINE_STEP: "1"
