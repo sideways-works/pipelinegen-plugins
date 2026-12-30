@@ -45,7 +45,7 @@ tools:
     url: https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-linux-amd64
     sha256: a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8
   pipelinegen:
-    url: https://github.com/sideways-works/pipelinegen/releases/download/v0.13.0-rc.30/pipelinegen-linux-amd64
+    url: https://github.com/sideways-works/pipelinegen/releases/download/v0.13.0-rc.42/pipelinegen-linux-amd64
     sha256: 241bcc89d6cc6512dac6dd15c2b6964d02f1d754c2836cdad78b4deafd4e8597
 resources:
   source:

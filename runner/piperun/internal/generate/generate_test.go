@@ -643,7 +643,8 @@ func TestWhatPiperunCantRunIsRefusedByName(t *testing.T) {
 		},
 		"no pipelinegen":                      func(s *plugin.Spec, _ *Settings) { s.Tools = s.Tools[1:] },
 		"a pipelinegen without end --trigger": func(s *plugin.Spec, _ *Settings) { s.Tools[0].Version = "v0.13.0-rc.29" },
-		"a device for no suite":               func(_ *plugin.Spec, set *Settings) { set.Devices = map[string][]string{"rust": {"/dev/kvm"}} },
+		"a recording run on a pipelinegen whose batch end fetches no correlator": func(s *plugin.Spec, _ *Settings) { s.Tools[0].Version = "v0.13.0-rc.41" },
+		"a device for no suite": func(_ *plugin.Spec, set *Settings) { set.Devices = map[string][]string{"rust": {"/dev/kvm"}} },
 		"a suite named as the trigger": func(s *plugin.Spec, _ *Settings) {
 			s.Suites[0].Name, s.Runs[0].Suites[0].Suite, s.Runs[1].Suites[0].Suite = "push", "push", "push"
 		},
@@ -697,7 +698,7 @@ func TestTheConfigsPinOfBazeliskWins(t *testing.T) {
 		t.Fatalf("tool %+v", got)
 	}
 
-	want = Tool{URL: "https://github.com/sideways-works/pipelinegen/releases/download/v0.13.0-rc.30/pipelinegen-linux-amd64", SHA256: s.Tools[0].SHA256}
+	want = Tool{URL: "https://github.com/sideways-works/pipelinegen/releases/download/v0.13.0-rc.42/pipelinegen-linux-amd64", SHA256: s.Tools[0].SHA256}
 	if got := f.Tools[toolPipelinegen]; got != want {
 		t.Fatalf("pipelinegen %+v", got)
 	}

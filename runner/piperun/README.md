@@ -110,7 +110,8 @@ slice the batch left unobserved; a batch of task files observes none
 itself. So on a branch's, a continuous, a timer's or a manual run that
 records the suite, the end runs in `planner.image`, which holds what the
 correlators need (Node for an `.mjs` one), with `--tools tools`: pipelinegen
-fetches the suite's correlators into `tools/plugins` by their pins. In an
+fetches the suite's correlators into `tools/plugins` by their pins, from
+pipelinegen v0.13.0-rc.42 on; the runner refuses such a run on an older pin. In an
 image of the registry it runs unpinned, as a trusted build allows. A run
 that doesn't record, a pull request's among them, keeps its end a pinned
 step in `planner.pinned`.

@@ -252,10 +252,12 @@ func Generate(s plugin.Spec, set Settings) (File, []string, error) {
 }
 
 type gen struct {
-	s       plugin.Spec
-	set     Settings
-	suites  map[string]plugin.SpecSuite
-	secrets map[string]Secret
+	s plugin.Spec
+	// fetchesCorrelators is whether the pinned pipelinegen's batch end fetches the suite's correlators.
+	fetchesCorrelators bool
+	set                Settings
+	suites             map[string]plugin.SpecSuite
+	secrets            map[string]Secret
 	// writers are the secrets a step of the pipeline writes with.
 	writers map[string]bool
 	caches  map[string]Cache
@@ -271,14 +273,20 @@ func release(repo, version, file, sum string) Tool {
 // minPipelinegen is the first pipelinegen with the commands the pipeline's steps call.
 const minPipelinegenTag = "v0.13.0-rc.30"
 
-var minPipelinegen = func() semver.Version {
-	v, err := semver.Parse(minPipelinegenTag)
+// minRecordingTag is the first pipelinegen whose batch end fetches the suite's correlators, which a
+// recording run's end needs: its task has no tools/plugins of its own.
+const minRecordingTag = "v0.13.0-rc.42"
+
+var minPipelinegen, minRecording = mustParse(minPipelinegenTag), mustParse(minRecordingTag)
+
+func mustParse(tag string) semver.Version {
+	v, err := semver.Parse(tag)
 	if err != nil {
 		panic(err)
 	}
 
 	return v
-}()
+}
 
 // pipelinegen is the spec's pin of pipelinegen, mounted into every step of its own.
 func (g *gen) pipelinegen() (Tool, error) {
@@ -291,9 +299,12 @@ func (g *gen) pipelinegen() (Tool, error) {
 			return Tool{}, fmt.Errorf("%w: piperun fetches pipelinegen by the sha256 of its pipelinegen-linux-amd64: pin its release by sha256, not by sums, commit or zip", ErrSpec)
 		}
 
-		if v, err := semver.Parse(t.Version); err != nil || v.Compare(minPipelinegen) < 0 {
+		v, err := semver.Parse(t.Version)
+		if err != nil || v.Compare(minPipelinegen) < 0 {
 			return Tool{}, fmt.Errorf("%w: the pipeline's steps call pipelinegen deal, tested and end --trigger, which pipelinegen %s brings: pin it or a later release, not %s", ErrSpec, minPipelinegenTag, t.Version)
 		}
+
+		g.fetchesCorrelators = v.Compare(minRecording) >= 0
 
 		return release(cmp.Or(t.Repository, pipelinegenRepo), t.Version, toolPipelinegen+"-linux-amd64", t.SHA256), nil
 	}
@@ -1121,6 +1132,8 @@ func (g *gen) suite(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSuit
 		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s prepares in image %s and runs its slices in %s; on piperun a batch prepares and runs in one step's container, so in one image", ErrSpec, where, su.Steps.PrepareImage, su.Image)
 	case rs.Minutes <= 0:
 		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s has no time limit", ErrSpec, where)
+	case rs.Records && trustedRun(r) && !g.fetchesCorrelators:
+		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s records, and its batches' end fetches the suite's correlators from pipelinegen %s on: pin it or a later release", ErrSpec, where, minRecordingTag)
 	case proposed(r) && rs.Records:
 		return Step{}, Job{}, Job{}, fmt.Errorf("%w: %s records, which a pull request's run can't on piperun: its batch's end observes the head's checkout, not the merge the slices ran on", ErrSpec, where)
 	}
