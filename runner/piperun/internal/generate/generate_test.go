@@ -648,7 +648,7 @@ func TestWhatPiperunCantRunIsRefusedByName(t *testing.T) {
 			s.Runs[0].Suites[2].Secrets.Prepare = map[string]string{"API_KEY": "other"}
 		},
 		"a batch secret that writes": func(s *plugin.Spec, _ *Settings) {
-			s.Runs[0].Suites[2].Secrets.Batch = map[string]string{"TOKEN": "github_store"}
+			s.Runs[2].Suites[2].Secrets.Batch = map[string]string{"TOKEN": "github_store"}
 		},
 		"a batch secret declared writing": func(_ *plugin.Spec, set *Settings) {
 			set.Secrets.Declare = map[string]map[string]any{"web_test_key": {"from": "github-app", "permissions": map[string]any{"contents": "write"}}}
@@ -1080,4 +1080,59 @@ func stepNamed(t *testing.T, job Job, name string) Step {
 	t.Fatalf("no step %q", name)
 
 	return Step{}
+}
+
+// A run whose every build is trusted may give a suite's batches a secret that writes, such as a cache's
+// writer, and only the batches of the suites the run gives it to hold it.
+func TestATrustedRunsBatchMayHoldAWritingSecret(t *testing.T) {
+	s, set := fixture(t)
+	s.Runs = s.Runs[:2]
+	s.Runs[0].Suites[0].Secrets.Batch = map[string]string{"CACHE_WRITER": "cache_writer"}
+	s.Runs[0].Suites[2].Secrets.Prepare = map[string]string{"TOKEN": "github_store"}
+	set.Secrets.Declare = map[string]map[string]any{"cache_writer": {"from": "sealed", "key": "cache_writer", "writes": true}}
+	f, _ := generated(t, s, set)
+
+	main, nightly := f.Pipelines["main"], f.Pipelines["nightly"]
+
+	if got := main.Jobs["go"+batchesSuffix].Steps[1].Secrets; got["CACHE_WRITER"] != "cache_writer" {
+		t.Errorf("main's go batch: %v", got)
+	}
+
+	if got := main.Jobs["web"+batchesSuffix].Steps[1].Secrets; got["TOKEN"] != "github_store" || got["API_KEY"] != "web_test_key" {
+		t.Errorf("main's web batch: %v", got)
+	}
+
+	for name, job := range map[string]Job{"main's sandboxes": main.Jobs["sandboxes"+batchesSuffix], "nightly's go": nightly.Jobs["go"+batchesSuffix]} {
+		if got := job.Steps[1].Secrets; len(got) > 0 {
+			t.Errorf("%s batch holds %v", name, got)
+		}
+	}
+
+	if !f.Secrets["github_store"].Writes {
+		t.Errorf("github_store: %+v", f.Secrets["github_store"])
+	}
+
+	if text, err := yaml.Marshal(f.Secrets["cache_writer"]); err != nil || !strings.Contains(string(text), "writes: true") {
+		t.Errorf("cache_writer: %s %v", text, err)
+	}
+}
+
+// A run that may build a proposed change gives its batches no secret that writes, however it writes.
+func TestAProposedRunsBatchHoldsNoWritingSecret(t *testing.T) {
+	for name, change := range map[string]func(*plugin.Spec, *Settings){
+		"a writing token": func(s *plugin.Spec, _ *Settings) {
+			s.Runs[2].Suites[0].Secrets.Batch = map[string]string{"TOKEN": "github_store"}
+		},
+		"a secret declared writing": func(s *plugin.Spec, set *Settings) {
+			s.Runs[2].Suites[0].Secrets.Prepare = map[string]string{"CACHE_WRITER": "cache_writer"}
+			set.Secrets.Declare = map[string]map[string]any{"cache_writer": {"from": "sealed", "key": "cache_writer", "writes": true}}
+		},
+	} {
+		s, set := fixture(t)
+		change(&s, &set)
+
+		if _, _, err := Generate(s, set); !errors.Is(err, ErrSpec) || !strings.Contains(fmt.Sprint(err), "proposed change") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 }

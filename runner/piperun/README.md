@@ -98,7 +98,7 @@ Its environment is the run's params for the suite (`{cache}` in one is
 `/ci/cache`), the suite's prepare and batch secrets, and pipelinegen's
 `PIPELINEGEN_RUN`, `PIPELINEGEN_SUITE`, `PIPELINEGEN_BATCH`,
 `PIPELINEGEN_RECORD` and `PIPELINEGEN_RUN_FILE`. It runs the commit's code,
-so it holds no token. A suite that is `privileged` in `pipelinegen.yaml`
+so it holds none of the run's tokens unless the suite's secrets name one. A suite that is `privileged` in `pipelinegen.yaml`
 runs containers of its own, so its step is `nested: true`, never
 privileged; a suite the config's `devices` names opens those devices, such
 as `/dev/kvm`.
@@ -112,8 +112,13 @@ Concourse runner gives them: one token for every purpose as
 with each purpose's ssh key, a store plugin's writing key, and, for the
 plan alone, the plans bucket's key. Every one but the read purpose's is
 declared `writes: true`, so only a trusted build on a trusted worker opens
-it. No step that runs the commit's code holds one, and a suite secret
-naming one is refused. A job one of whose steps or hooks holds a secret
+it. A step that runs the commit's code holds one only when the run gives
+the suite's prepare or batches a secret that writes (a cache's writer, a
+sandbox's key): a branch's, a continuous, a timer's or a manual run may,
+as each of its builds is trusted and piperun opens the secret on a trusted
+worker alone, and only the batches of the suites the run names hold it. A
+run that may build a proposed change, a pull request's, gives none, and
+the runner refuses a suite secret there that writes. A job one of whose steps or hooks holds a secret
 that writes runs only on a trusted worker, whatever its `needs`: every job
 the runner writes but `ci-build` does, the suites' batches too, as their
 end is a hook of theirs.
@@ -187,7 +192,7 @@ plugins:
 | `devices` | Per suite, the devices its batches' step opens without privilege: `/dev/kvm`, `/dev/fuse` or `/dev/net/tun` |
 | `batches` | Per suite, how many batches its matrix runs, 1 to 64, where not its `parallel`: for a suite whose `batches`, `batch_minutes` or `batch_limit` in `pipelinegen.yaml` deals it more. `deal --most` takes the same number, so a dealing past it fails, saying so, and a batch pipelinegen didn't deal ends at once after its checkout |
 | `secrets.from` | Where piperun finds the secrets: `sealed` (the default), `env` or `file`; each secret's key is its var's name in `pipelinegen.yaml` |
-| `secrets.declare` | Per var, piperun's declaration of that secret, written into `secrets:` as given in place of the `secrets.from` one: for a secret no such backend holds, such as `{from: github-app, permissions: {contents: read}, repositories: [...]}`, a token piperun mints per build. It writes when its `writes` says so, or, for `github-app`, when a permission is more than `read` or none is given. A batch may hold one that only reads. A declaration no step holds, or one that only reads where pipelinegen's own steps write with it, is refused |
+| `secrets.declare` | Per var, piperun's declaration of that secret, written into `secrets:` as given in place of the `secrets.from` one: for a secret no such backend holds, such as `{from: github-app, permissions: {contents: read}, repositories: [...]}`, a token piperun mints per build. It writes when its `writes` says so, or, for `github-app`, when a permission is more than `read` or none is given. A batch of a run that may build a proposed change may hold only one that reads. A declaration no step holds, or one that only reads where pipelinegen's own steps write with it, is refused |
 | `include` | A native `piperun.yaml` fragment of the repository's, relative to its root, merged into the file |
 | `pipelines` | Per run, the pipeline it writes, where not the run's own name: runs of one `pipelinegen.yaml` share a namespace, so a repository built by Concourse and piperun side by side can name its piperun runs `piperun-main` and still write `pipelines.main`, which the include targets. Two runs can't write one pipeline, and a name for no run of this runner is refused |
 | `integration` | The key of the integration that imported the repository, such as `github`. A pull request's run then starts on that integration's `pr` event (`branches: [<base>]`, `forks: false`, `rebuild_on_base: true`, `drafts: false` for `draft: false`, and one label), as piperun takes changes there, instead of on the `change` trigger. A filter the event can't say (`labels_without`, `head`, more than one label, drafts alone) is refused |

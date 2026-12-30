@@ -8,6 +8,7 @@ Every release of piperun-runner, newest first. The format follows
 
 ### Added
 
+- A branch's, a continuous, a timer's or a manual run may give a suite's prepare and batches a secret that writes (a token of the run's or one declared writing), as each of its builds is trusted; a run that may build a proposed change still gives none, and is refused one
 - A suite of Concourse task files (`prepare` and `run_slice`) runs as a suite of steps does: each batch runs `./ci-bin/ci batch <suite> /ci` in the suite's image, and the CI program runs the task files' scripts
 - `batches` in the runner's config: per suite, the width of its matrix and the most `deal` deals, 1 to 64, for a suite whose `batches`, `batch_minutes` or `batch_limit` deals it more than its `parallel`
 - `images.<name>.credential`: the secret piperun pulls a private registry's image with, declared as a secret that only reads; one that writes is refused

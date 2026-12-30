@@ -467,6 +467,18 @@ func handsOff(r plugin.SpecRun) bool {
 // proposed is whether the run builds proposed changes, whose code is never trusted.
 func proposed(r plugin.SpecRun) bool { return r.Trigger.Kind == plugin.TriggerPullRequests }
 
+// trustedRun is whether every build of the run is trusted: a branch's, a continuous, a timer's or a
+// manual run builds the trusted branch, never a proposed change, so piperun may give its steps a
+// secret that writes on a trusted worker.
+func trustedRun(r plugin.SpecRun) bool {
+	switch r.Trigger.Kind {
+	case "branch", plugin.TriggerContinuous, "timer", "manual":
+		return true
+	}
+
+	return false
+}
+
 // dealer is the job that deals the run's suites: the plan job, or a proposed change's write job.
 func dealer(r plugin.SpecRun) string {
 	if proposed(r) {
@@ -1144,7 +1156,7 @@ func (g *gen) batchStep(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.Spec
 	env[envRunFile] = "batches/run.json"
 	maps.Copy(env, g.trustedEnv())
 
-	secrets, err := g.stepSecrets(rs)
+	secrets, err := g.stepSecrets(r, rs)
 	if err != nil {
 		return Step{}, err
 	}
@@ -1245,8 +1257,10 @@ func (g *gen) end(r plugin.SpecRun, suite, trigger string) Job {
 }
 
 // stepSecrets are the secrets of the suite's prepare and its batches, which share one step: a
-// variable both name must be filled by the same var, and none may be a var that writes.
-func (g *gen) stepSecrets(rs plugin.SpecRunSuite) (map[string]string, error) {
+// variable both name must be filled by the same var. A var that writes is given only in a run whose
+// every build is trusted, where piperun opens it on a trusted worker alone; a run that may build a
+// proposed change, whose batch runs the change's code, holds none.
+func (g *gen) stepSecrets(r plugin.SpecRun, rs plugin.SpecRunSuite) (map[string]string, error) {
 	out := map[string]string{}
 	writing := g.writingVars()
 
@@ -1256,8 +1270,8 @@ func (g *gen) stepSecrets(rs plugin.SpecRunSuite) (map[string]string, error) {
 				return nil, fmt.Errorf("%w: secret %s is %s for the prepare and %s for the batches, which run in one step", ErrSpec, env, have, v)
 			}
 
-			if d, ok := g.set.Secrets.Declare[v]; slices.Contains(writing, v) || ok && declaredWrites(d) {
-				return nil, fmt.Errorf("%w: secret %s is %s, which writes: a batch runs the commit's code and holds no secret that writes", ErrSpec, env, v)
+			if g.writes(v, writing) && !trustedRun(r) {
+				return nil, fmt.Errorf("%w: secret %s is %s, which writes: a batch of a run that may build a proposed change runs its code and holds no secret that writes", ErrSpec, env, v)
 			}
 
 			out[env] = v
@@ -1265,10 +1279,17 @@ func (g *gen) stepSecrets(rs plugin.SpecRunSuite) (map[string]string, error) {
 	}
 
 	for _, v := range out {
-		g.secret(v, false)
+		g.secret(v, slices.Contains(writing, v))
 	}
 
 	return out, nil
+}
+
+// writes is whether the var writes: one of pipelinegen's writing tokens and keys, or declared writing.
+func (g *gen) writes(v string, writing []string) bool {
+	d, ok := g.set.Secrets.Declare[v]
+
+	return slices.Contains(writing, v) || ok && declaredWrites(d)
 }
 
 // duration is a time limit in piperun's words: whole hours as hours, else minutes.
