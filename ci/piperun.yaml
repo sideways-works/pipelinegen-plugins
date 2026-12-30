@@ -48,6 +48,17 @@ pipelines:
               trap 'bazel shutdown' EXIT
               labels=$(bazel query --noshow_progress "attr(tags, '[\[ ]slice-plugins-$PIPERUN_JOB[,\]]', //...)")
               [ -n "$labels" ] || { echo "no slice carries slice-plugins-$PIPERUN_JOB" >&2; exit 1; }
+              # Chromium and its libraries for a unit whose tests drive it, at the
+              # Playwright version the npm workspace pins, with the pinned Node
+              for label in $labels; do
+                dir=${label#//}; dir=${dir%%:*}
+                [ -f "$dir/package.json" ] && grep -q '"@playwright/test"' "$dir/package.json" || continue
+                bazel build --noshow_progress @node_linux_amd64//:npm @node_linux_amd64//:bin/node
+                PATH="$(bazel info output_base)/external/+http_archive+node_linux_amd64/bin:$PATH"
+                version=$(node -p 'require("./package-lock.json").packages["node_modules/playwright"].version')
+                npx -y "playwright@$version" install --with-deps --only-shell chromium
+                break
+              done
               failed=""
               for label in $labels; do
                 echo "== $label"
