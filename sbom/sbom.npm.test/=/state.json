@@ -1,0 +1,10 @@
+{
+  "label": "//sbom/npm:test",
+  "state": "passed",
+  "updated": "2026-12-30T18:23:21.322534696Z",
+  "seconds": 137.244747773,
+  "cpu_seconds": 118.295459,
+  "cpu_wall": 137.333183933,
+  "cpu_stall": 6.979367,
+  "peak_mb": 1262
+}
