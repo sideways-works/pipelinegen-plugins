@@ -1,0 +1,12 @@
+{
+  "label": "//templates/sbom:test",
+  "state": "not run",
+  "url": "https://concourse.home.simulevski.at/teams/sideways-works/pipelines/pipelinegen-plugins/jobs/main-templates",
+  "updated": "2026-12-30T18:36:03.029182684Z",
+  "failures": [
+    {
+      "test": "(memory)",
+      "tail": "not run: the worker's broker found no room for its CPU: 8324 MB free less 5534 MB granted lately, pressure 2.9%, for 1402 MB asked; 5.1 of 10.0 cores granted lately and 0.3 busy outside the tasks, CPU pressure 5.3%, for 5.2 cores asked, 5.7 kept for \"main  sbom batch 0\", waiting 1h0m0s, after waiting 1h0m0s"
+    }
+  ]
+}
