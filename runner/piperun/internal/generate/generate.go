@@ -509,7 +509,7 @@ func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
 		return Pipeline{}, err
 	}
 
-	if err := g.image(g.set.Planner.Image); err != nil {
+	if err := errors.Join(g.image(g.set.Planner.Image), g.image(g.set.Planner.Pinned)); err != nil {
 		return Pipeline{}, fmt.Errorf("planner: %w", err)
 	}
 
@@ -718,7 +718,7 @@ func (g *gen) trustedEnv() map[string]string {
 	return map[string]string{envTrusted: g.s.Trusted}
 }
 
-// own is a step of pipelinegen's own: the tool in the planner's image, with the run's tokens, the
+// own is a step of pipelinegen's own: the tool in the planner's pinned image, with the run's tokens, the
 // trusted keys and pipelinegen's variables.
 func (g *gen) own(run, suite string) Step {
 	env := map[string]string{envStep: "1", envRun: run, envTrigger: "."}
@@ -731,7 +731,7 @@ func (g *gen) own(run, suite string) Step {
 	}
 
 	return Step{
-		Image: g.set.Planner.Image, Tools: []string{toolPipelinegen}, Env: env,
+		Image: g.set.Planner.Pinned, Tools: []string{toolPipelinegen}, Env: env,
 		Secrets: g.tokens(plugin.Purposes...), Rerun: rerunSafe,
 	}
 }
@@ -753,7 +753,13 @@ func (g *gen) plan(r plugin.SpecRun, trigger string, deals []Step, suites []stri
 	st.Tools = []string{toolPipelinegen, toolBazelisk}
 	st.Env[envBazelisk] = tools + toolBazelisk
 	st.Caches = map[string]string{planCache: planPath}
-	st.Trust = trustPinned
+	st.Image, st.Trust = g.set.Planner.Image, trustPinned
+
+	// the plan in an image of the registry runs unpinned: a pinned step runs only in an image pinned by
+	// its digest, and a branch's build, trusted, may give a step that isn't pinned a secret that writes
+	if g.set.Images[st.Image].inRegistry() {
+		st.Trust = ""
+	}
 
 	g.withPlans(st)
 

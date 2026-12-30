@@ -189,7 +189,7 @@ plugins:
 | `program.needs` | `ci-build`'s `needs` rule |
 | `program.minutes` | `ci-build`'s time limit; the plan's limit when left out |
 | `program.bazelisk` | The Bazelisk release `ci-build` and the plan run, `version` and the sha256 of its `bazelisk-linux-amd64`; without it, the spec's Bazelisk pin, which must then give the binary's sha256 |
-| `planner` | The `image` and `needs` rule of pipelinegen's own steps; the program's when left out |
+| `planner` | The `image` and `needs` rule of pipelinegen's own steps; the program's when left out. `planner.pinned` names the image, pinned by its ref and digest, that pipelinegen's pinned steps run in (the dealing, a pull request's write, the batches' and suites' ends, the stopped hook); `planner.image` when left out. It needs what those steps run: on a recording run, a batch's end observes the slices the batch left unobserved with the suite's correlators, so an `.mjs` correlator needs Node there |
 | `needs` | piperun's `needs` rule per suite's batches, `default` for the rest |
 | `devices` | Per suite, the devices its batches' step opens without privilege: `/dev/kvm`, `/dev/fuse` or `/dev/net/tun` |
 | `batches` | Per suite, how many batches its matrix runs, 1 to 64, where not its `parallel`: for a suite whose `batches`, `batch_minutes` or `batch_limit` in `pipelinegen.yaml` deals it more. `deal --most` takes the same number, so a dealing past it fails, saying so, and a batch pipelinegen didn't deal ends at once after its checkout |
@@ -232,9 +232,10 @@ pipeline's steps run in, the pipeline declares the registry
 name: <name>}`, which a trusted worker resolves to a digest once, as the
 node's decision. Each job with such a step waits for the node, and the
 step runs in `${values.image_<image>.image}`. A pinned step runs only in
-an image pinned by its digest, so the planner's image, which pipelinegen's
-pinned steps run in, can't be one of the registry's; nor can a pinned
-step's of the include.
+an image pinned by its digest, so `planner.pinned` can't be one of the
+registry's, nor can a pinned step's of the include. The plan may: in an
+image of the registry it runs unpinned, as a branch's build is trusted and
+a pull request's plan already runs the change's code.
 
 ### The include
 

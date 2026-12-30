@@ -94,11 +94,15 @@ type Program struct {
 	Bazelisk *Bazelisk `json:"bazelisk"`
 }
 
-// Planner is the image and needs rule of pipelinegen's own steps.
+// Planner is the images and needs rule of pipelinegen's own steps.
 type Planner struct {
-	// Image names one of Images.
+	// Image names one of Images: the one the plan runs in, which may be the registry's.
 	Image string `json:"image"`
-	Needs string `json:"needs"`
+	// Pinned names one of Images, pinned by its ref and digest: the one pipelinegen's pinned steps run
+	// in (the dealing, a pull request's write, the batches' and suites' ends, the stopped hook).
+	// Image when left out.
+	Pinned string `json:"pinned"`
+	Needs  string `json:"needs"`
 }
 
 // Bazelisk is a release of Bazelisk and the sha256 of its linux-amd64 binary.
@@ -180,6 +184,10 @@ func ReadSettings(config map[string]any) (Settings, error) {
 		s.Planner.Image = s.Program.Image
 	}
 
+	if s.Planner.Pinned == "" {
+		s.Planner.Pinned = s.Planner.Image
+	}
+
 	if s.Planner.Needs == "" {
 		s.Planner.Needs = s.Program.Needs
 	}
@@ -218,8 +226,12 @@ func (s Settings) check() error {
 		errs = append(errs, s.Images[n].check(n)...)
 	}
 
-	if s.Images[s.Planner.Image].inRegistry() {
-		bad("planner.image %q is in the registry: pipelinegen's own steps are pinned, and a pinned step runs only in an image pinned by its ref and digest", s.Planner.Image)
+	if s.Images[s.Planner.Pinned].inRegistry() {
+		bad("planner.pinned %q is in the registry: pipelinegen's pinned steps run only in an image pinned by its ref and digest; give planner.pinned one", s.Planner.Pinned)
+	}
+
+	if _, ok := s.Images[s.Planner.Pinned]; !ok {
+		bad("planner.pinned %q names none of images", s.Planner.Pinned)
 	}
 
 	if !name.MatchString(s.Registry) {

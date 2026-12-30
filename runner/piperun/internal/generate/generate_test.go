@@ -127,6 +127,8 @@ func TestPiperunValidatesTheFile(t *testing.T) {
 	// a suite's image in the registry service, through an image node
 	s, set = fixture(t)
 	set.Images["node"] = Image{Name: registryNode}
+	set.Images["ci"] = Image{Name: registryPlanner}
+	set.Planner.Image, set.Planner.Pinned = "ci", "golang"
 	_, registry := generated(t, s, set)
 
 	for name, text := range map[string][]byte{"merged": merged, "alone": alone, "integration": integration, "registry": registry} {
@@ -1201,7 +1203,51 @@ func TestTheRegistrysImagesAreCheckedStrictly(t *testing.T) {
 	_, set := fixture(t)
 	set.Images["golang"] = Image{Name: registryNode}
 
-	if err := set.check(); !errors.Is(err, ErrSettings) || !strings.Contains(err.Error(), "planner.image") {
+	if err := set.check(); !errors.Is(err, ErrSettings) || !strings.Contains(err.Error(), "planner.pinned") {
 		t.Errorf("a planner in the registry: %v", err)
 	}
+}
+
+const registryPlanner = "shop/shop-ci:sha256-2222222222222222222222222222222222222222222222222222222222222222"
+
+// The plan may run in an image of the registry, unpinned, as a pinned step runs only in an image
+// pinned by its digest; pipelinegen's pinned steps run in the planner's pinned image.
+func TestThePlanRunsInTheRegistryAndThePinnedStepsInThePinnedImage(t *testing.T) {
+	s, set := fixture(t)
+	set.Images["ci"] = Image{Name: registryPlanner}
+	set.Planner.Image, set.Planner.Pinned = "ci", "golang"
+	f, _ := generated(t, s, set)
+
+	for _, pipeline := range []string{"main", "pr"} {
+		p := f.Pipelines[pipeline]
+		plan := p.Jobs[jobPlan]
+
+		if st := stepNamed(t, plan, "plan"); st.Image != "${values.image_ci.image}" || st.Trust == trustPinned {
+			t.Errorf("%s: the plan runs in %s, trust %q", pipeline, st.Image, st.Trust)
+		}
+
+		if !slices.Contains(plan.After, After{Job: "image_ci"}) || p.Jobs["image_ci"].Image == nil {
+			t.Errorf("%s: the plan waits for %v", pipeline, plan.After)
+		}
+
+		for jn, job := range p.Jobs {
+			for _, st := range slices.Concat(job.Steps, hookSteps(job.Hooks)) {
+				if (st.Trust == trustPinned || job.Trust == trustPinned) && st.Image != "golang" {
+					t.Errorf("%s: %s's pinned step %s runs in %s", pipeline, jn, st.Name, st.Image)
+				}
+			}
+		}
+	}
+
+	if _, ok := f.Images["golang"]; !ok {
+		t.Errorf("images: %v", f.Images)
+	}
+}
+
+func hookSteps(h *Hooks) []Step {
+	if h == nil {
+		return nil
+	}
+
+	return slices.Concat(h.Failed, h.Stopped, h.Always)
 }
