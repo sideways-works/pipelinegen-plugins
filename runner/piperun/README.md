@@ -74,6 +74,24 @@ config must give `github.tokens.read` a token that only reads: piperun
 gives no secret that writes to a step that runs a change's code, and the
 runner refuses a run whose plan would hold one.
 
+A train run is two pipelines. Its train's, `<run>-train`, starts on a
+`cron` trigger every `sweep_every` (every minute when unset) with
+`always: true`, on the tip of the branch the train lands on: a `source` job
+hands the tree on as an artifact, and the pinned `train` job runs
+`pipelinegen train --propose $PIPERUN_EMIT/propose.json` with the land
+token, which pushes each candidate's branch and proposes it to the run's
+own pipeline (`proposes: [<run>]`) with its hand-off as the proposal's
+files. The run's own pipeline builds each candidate as a pull request's
+run builds a head, on a `change` trigger of the landing branch, the heads
+`pipelinegen/train-*` and the label `pipelinegen-train`: its pipelinegen
+steps take the hand-off as the input `candidate` (`proposal/files`) and
+read it as their trigger, a pinned one checking the candidate out from the
+remote the hand-off names. A candidate is on its branch already, so
+nothing runs `pipelinegen tested`. A train needs pipelinegen
+v0.13.0-rc.43 and a piperun with `proposes`. The build's own stopped hook
+takes no input, so a stopped candidate's build ends nothing: the train
+counts it lost once its beat goes silent.
+
 A suite's last job is named after the suite, so a job of the include file
 waits for a suite as `after: [<suite>]`, and starts only once the suite
 passed.
@@ -277,11 +295,11 @@ not do what the config says:
 - a suite whose `parallel`, or the config's `batches` for it, is above 64,
   the most a piperun matrix runs.
 
-A suite whose `batches`, `batch_minutes` or `batch_limit` makes pipelinegen
-deal more batches than its `parallel` can't be told from the spec, which
-carries `parallel` alone: give it the config's `batches`. Without it the
-dealing (`deal --most`) fails for such a suite, saying so, rather than
-leave the batches past the matrix unrun.
+A suite's matrix runs the batches the spec says pipelinegen deals it (its
+`batches`, else `parallel`), twice as many where a `batch_limit` may deal
+more, at most 64; the config's `batches` sets it instead. A suite dealt
+more than its matrix fails its dealing (`deal --most`), saying so, rather
+than leave the batches past the matrix unrun.
 
 The suites' packages and cached images are left to the CI program: the
 runner doesn't report `packages`, and pipelinegen says so.

@@ -8,6 +8,8 @@ Every release of piperun-runner, newest first. The format follows
 
 ### Added
 
+- A train run: the train's pipeline `<run>-train` moves the train every `sweep_every` in a pinned job with the land token and proposes each candidate to the run's pipeline, which builds it as a proposed change whose pipelinegen steps read the candidate's hand-off (requires pipelinegen v0.13.0-rc.43 and a piperun with `proposes`)
+- A suite's matrix runs the batches the spec says pipelinegen deals it, twice as many with a `batch_limit`, when the config gives no `batches` for it (requires pipelinegen v0.13.0-rc.43's spec)
 - An image given by `name` with a `digest` beside it passes the digest to its image node, which fails on any other
 - A trusted run that records a suite runs its batches' end in `planner.image`, with `--tools tools`, where pipelinegen fetches the suite's correlators to observe what the batch left unobserved; unpinned when that image is the registry's (requires pipelinegen v0.13.0-rc.42, whose batch end fetches them; a trusted recording run on an older pin is refused)
 - `images.<name>.name`: an image in piperun's `registry` service (`<repository>/<image>:<tag>`), which the steps run in through an image node of the registry that their jobs wait for, with the registry declared under the pipeline's `services`; `registry` names the service's instance. The plan may run in one, unpinned; `planner.pinned` names the image, pinned by its ref and digest, that pipelinegen's pinned steps run in

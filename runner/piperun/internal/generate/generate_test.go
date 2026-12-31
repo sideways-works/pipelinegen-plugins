@@ -1291,3 +1291,122 @@ func TestARecordingBatchEndRunsInThePlannersImage(t *testing.T) {
 		}
 	}
 }
+
+// Without the runner's batches setting a suite's matrix runs the batches the spec says pipelinegen deals
+// it, and twice as many where a batch limit may deal more.
+func TestTheMatrixRunsTheSpecsBatches(t *testing.T) {
+	s, set := fixture(t)
+	set.Batches = nil
+	s.Suites[0].Parallel, s.Suites[0].Batches = 2, 6
+	s.Suites[1].Batches, s.Suites[1].BatchLimit = 3, 60
+
+	f, _ := generated(t, s, set)
+
+	for suite, want := range map[string]int{s.Suites[0].Name: 6, s.Suites[1].Name: 6} {
+		if got := len(f.Pipelines["main"].Jobs[suite+batchesSuffix].Matrix[matrixKey]); got != want {
+			t.Errorf("%s: a matrix of %d, want %d", suite, got, want)
+		}
+	}
+}
+
+func trainSpec(t *testing.T) (plugin.Spec, Settings) {
+	t.Helper()
+
+	s, set := fixture(t)
+	s.Tools[0].Version = minTrainTag
+	s.Runs = append(s.Runs, plugin.SpecRun{
+		Name: "train",
+		Trigger: plugin.SpecTrigger{
+			Kind: plugin.TriggerTrain, SweepEvery: "2m",
+			Train: &plugin.SpecTrain{Run: "main", LandToken: "github_land"},
+		},
+		Suites: []plugin.SpecRunSuite{{Suite: "go", Minutes: 30, MinutesKey: "suites.go.minutes"}},
+	})
+
+	return s, set
+}
+
+// A train run is two pipelines: the train's, whose pinned job moves the train every sweep with the
+// land token and proposes each candidate to the run's own, which builds it as a proposed change whose
+// pipelinegen steps read the candidate's hand-off.
+func TestATrainProposesItsCandidatesToItsRun(t *testing.T) {
+	s, set := trainSpec(t)
+	f, _ := generated(t, s, set)
+
+	tp, ok := f.Pipelines["train"+trainSuffix]
+	if !ok {
+		t.Fatalf("no train pipeline: %v", slices.Collect(maps.Keys(f.Pipelines)))
+	}
+
+	if tick := tp.Triggers[trainTick]; tick.Uses != "cron" || tick.With["schedule"] != "*/2 * * * *" || tick.With["branch"] != "main" || tick.With["always"] != true {
+		t.Errorf("the train's tick: %+v", tick)
+	}
+
+	move := tp.Jobs[jobTrain]
+	if move.Trust != trustPinned || !slices.Equal(move.Proposes, []string{"train"}) || move.Inputs[trainRoot].Artifact != jobSource+"/"+sourceTree {
+		t.Errorf("the train job: %+v", move)
+	}
+
+	st := move.Steps[0]
+	if !slices.Equal(st.Run, []string{tools + toolPipelinegen, "train", "--run", "train", "--root", trainRoot, "--out", trainOut, "--propose", proposeFile}) ||
+		st.Outputs[trainOut] != trainOut || st.Secrets[envLandToken] != "github_land" || !f.Secrets["github_land"].Writes {
+		t.Errorf("the train step: %+v", st)
+	}
+
+	pinned(t, f, "the train", move)
+
+	cand := f.Pipelines["train"]
+	labels, _ := cand.Triggers[triggerPull].With["labels"].([]string) //nolint:errcheck // checked by its value
+
+	if trig := cand.Triggers[triggerPull]; trig.Uses != "change" || trig.With["base"] != "main" || trig.With["head"] != candidateHeads ||
+		!slices.Equal(labels, []string{proposalLabel}) {
+		t.Errorf("the candidates' trigger: %+v", trig)
+	}
+
+	plan := cand.Jobs[jobPlan]
+	if plan.Inputs[candidateDir].Artifact != candidateFrom || !strings.Contains(plan.Steps[1].Shell, "--trigger "+candidateDir+" --root . ") {
+		t.Errorf("the candidate's plan: %+v", plan)
+	}
+
+	write := cand.Jobs[jobWrite]
+	if write.Inputs[candidateDir].Artifact != candidateFrom {
+		t.Errorf("the write job's inputs: %+v", write.Inputs)
+	}
+
+	for _, st := range write.Steps {
+		if !strings.Contains(strings.Join(st.Run, " "), "--trigger "+candidateDir+" --root "+candidateDir) || slices.Contains(st.Run, "--fetch") {
+			t.Errorf("%s: %v", st.Name, st.Run)
+		}
+	}
+
+	if strings.Contains(cand.Jobs[jobBuild].Steps[1].Shell, "tested") || strings.Contains(cand.Jobs["go"+batchesSuffix].Steps[0].Shell, "tested") {
+		t.Error("a candidate, on its branch already, is merged into nothing")
+	}
+
+	if cand.Hooks != nil {
+		t.Errorf("a stopped hook that can't read the hand-off: %+v", cand.Hooks)
+	}
+}
+
+func TestATrainNeedsAPipelinegenThatProposes(t *testing.T) {
+	s, set := trainSpec(t)
+	s.Tools[0].Version = "v0.13.0-rc.42"
+
+	if _, _, err := Generate(s, set); !errors.Is(err, ErrSpec) || !strings.Contains(err.Error(), minTrainTag) {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestASweepEveryIsACronSchedule(t *testing.T) {
+	for every, want := range map[string]string{"": "* * * * *", "1m": "* * * * *", "5m": "*/5 * * * *", "2h": "0 */2 * * *"} {
+		if got, err := everyMinutes(every); err != nil || got != want {
+			t.Errorf("%q: %q %v", every, got, err)
+		}
+	}
+
+	for _, bad := range []string{"30s", "7m", "90m", "soon"} {
+		if _, err := everyMinutes(bad); err == nil {
+			t.Errorf("%q made a schedule", bad)
+		}
+	}
+}

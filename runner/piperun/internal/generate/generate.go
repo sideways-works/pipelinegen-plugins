@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sideways-works/pipelinegen/plugin"
 	"github.com/sideways-works/plugkit/semver"
@@ -88,6 +89,27 @@ const (
 	changeDir  = ownDir + "/change"
 	writeCache = ownDir + "/cache"
 	batchDir   = ownDir + "/batch"
+)
+
+// A train run's two pipelines: the run's own, which builds each candidate the train proposes as a
+// proposed change with the candidate's hand-off attached, and the train's, whose pinned job moves the
+// train every sweep and proposes the candidates. A candidate's job takes the hand-off as the input
+// candidate, from piperun's proposal node.
+const (
+	trainSuffix    = "-train"
+	trainTick      = "tick"
+	jobSource      = "source"
+	jobTrain       = "train"
+	jobProposal    = "proposal"
+	candidateDir   = "candidate"
+	candidateFrom  = jobProposal + "/files"
+	sourceTree     = "tree"
+	trainOut       = "out"
+	trainRoot      = "root"
+	proposalLabel  = "pipelinegen-train"
+	candidateHeads = "pipelinegen/train-*"
+	proposeFile    = "$PIPERUN_EMIT/propose.json"
+	envLandToken   = "PIPELINEGEN_LAND_TOKEN"
 )
 
 // The batches: a suite runs in as many as its parallel, four when it gives none; piperun runs a
@@ -184,17 +206,7 @@ func Generate(s plugin.Spec, set Settings) (File, []string, error) {
 	bz, err := g.bazelisk()
 	errs = append(errs, err)
 
-	for _, suite := range sortedKeys(set.Devices) {
-		if _, ok := g.suites[suite]; !ok {
-			errs = append(errs, fmt.Errorf("%w: devices.%s names no suite of the config", ErrSpec, suite))
-		}
-	}
-
-	for _, suite := range sortedKeys(set.Batches) {
-		if _, ok := g.suites[suite]; !ok {
-			errs = append(errs, fmt.Errorf("%w: batches.%s names no suite of the config", ErrSpec, suite))
-		}
-	}
+	errs = append(errs, g.knownSuites("devices", slices.Collect(maps.Keys(set.Devices))), g.knownSuites("batches", slices.Collect(maps.Keys(set.Batches))))
 
 	names, err := pipelineNames(s.Runs, set.Pipelines)
 	errs = append(errs, err)
@@ -220,6 +232,10 @@ func Generate(s plugin.Spec, set Settings) (File, []string, error) {
 		}
 
 		f.Pipelines[names[r.Name]] = p
+
+		if train(r) {
+			errs = append(errs, g.addTrain(f, r, names))
+		}
 	}
 
 	if err := errors.Join(errs...); err != nil {
@@ -255,9 +271,11 @@ type gen struct {
 	s plugin.Spec
 	// fetchesCorrelators is whether the pinned pipelinegen's batch end fetches the suite's correlators.
 	fetchesCorrelators bool
-	set                Settings
-	suites             map[string]plugin.SpecSuite
-	secrets            map[string]Secret
+	// proposesTrains is whether the pinned pipelinegen's train proposes its candidates to piperun.
+	proposesTrains bool
+	set            Settings
+	suites         map[string]plugin.SpecSuite
+	secrets        map[string]Secret
 	// writers are the secrets a step of the pipeline writes with.
 	writers map[string]bool
 	caches  map[string]Cache
@@ -277,7 +295,10 @@ const minPipelinegenTag = "v0.13.0-rc.30"
 // recording run's end needs: its task has no tools/plugins of its own.
 const minRecordingTag = "v0.13.0-rc.42"
 
-var minPipelinegen, minRecording = mustParse(minPipelinegenTag), mustParse(minRecordingTag)
+// minTrainTag is the first pipelinegen whose train proposes its candidates to piperun.
+const minTrainTag = "v0.13.0-rc.43"
+
+var minPipelinegen, minRecording, minTrain = mustParse(minPipelinegenTag), mustParse(minRecordingTag), mustParse(minTrainTag)
 
 func mustParse(tag string) semver.Version {
 	v, err := semver.Parse(tag)
@@ -305,6 +326,7 @@ func (g *gen) pipelinegen() (Tool, error) {
 		}
 
 		g.fetchesCorrelators = v.Compare(minRecording) >= 0
+		g.proposesTrains = v.Compare(minTrain) >= 0
 
 		return release(cmp.Or(t.Repository, pipelinegenRepo), t.Version, toolPipelinegen+"-linux-amd64", t.SHA256), nil
 	}
@@ -486,8 +508,41 @@ func handsOff(r plugin.SpecRun) bool {
 	return r.Trigger.Kind == "branch" || r.Trigger.Kind == plugin.TriggerContinuous || proposed(r)
 }
 
-// proposed is whether the run builds proposed changes, whose code is never trusted.
-func proposed(r plugin.SpecRun) bool { return r.Trigger.Kind == plugin.TriggerPullRequests }
+// proposed is whether the run builds proposed changes, whose code is never trusted: a pull request's,
+// or a train's candidate.
+func proposed(r plugin.SpecRun) bool {
+	return r.Trigger.Kind == plugin.TriggerPullRequests || train(r)
+}
+
+// train is whether the run is a train's, whose builds are its candidates.
+func train(r plugin.SpecRun) bool { return r.Trigger.Kind == plugin.TriggerTrain }
+
+// changeArgs name a proposed change's trigger to pipelinegen in a step without a checkout: a pull
+// request's head fetched from the run's remote, or a candidate's hand-off, which pipelinegen checks
+// out from the remote it names.
+func (g *gen) changeArgs(r plugin.SpecRun) []string {
+	if train(r) {
+		return []string{"--trigger", candidateDir, "--root", candidateDir}
+	}
+
+	return []string{"--trigger", changeDir, "--fetch", g.set.Resource.Remote}
+}
+
+// candidateInputs are the inputs of a candidate's job that reads its hand-off.
+func candidateInputs(r plugin.SpecRun, in map[string]Input) map[string]Input {
+	if !train(r) {
+		return in
+	}
+
+	out := maps.Clone(in)
+	if out == nil {
+		out = map[string]Input{}
+	}
+
+	out[candidateDir] = Input{Artifact: candidateFrom}
+
+	return out
+}
 
 // trustedRun is whether every build of the run is trusted: a branch's, a continuous, a timer's or a
 // manual run builds the trusted branch, never a proposed change, so piperun may give its steps a
@@ -530,7 +585,8 @@ func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
 	}
 
 	p := Pipeline{Triggers: map[string]Trigger{trigName: trig}, Jobs: map[string]Job{jobBuild: build}}
-	taken := map[string]string{trigName: "trigger", jobBuild: "job", jobPlan: "job", dealer(r): "job"}
+
+	taken := takenNames(r, trigName)
 	values := map[string]string{"handoff": "the hand-off"}
 
 	var (
@@ -582,6 +638,17 @@ func (g *gen) pipeline(r plugin.SpecRun) (Pipeline, error) {
 	p.Jobs[jobPlan] = g.plan(r, trigName, deals, suites)
 
 	return p, g.imageNodes(r.Name, &p)
+}
+
+// takenNames are the nodes of a run's pipeline before its suites': its trigger and its own jobs, and in a
+// train's candidates the proposal node piperun adds.
+func takenNames(r plugin.SpecRun, trigger string) map[string]string {
+	taken := map[string]string{trigger: "trigger", jobBuild: "job", jobPlan: "job", dealer(r): "job"}
+	if train(r) {
+		taken[jobProposal] = "proposal"
+	}
+
+	return taken
 }
 
 // imageNodes gives each image of the registry service that the pipeline's steps run in an image node
@@ -676,12 +743,18 @@ func union(a, b []string) []string {
 // it out; for a pull request a pinned tool that fetches the change itself, as deal does, never reading
 // the change's code. A build stopped before it recorded anything has nothing to end.
 func (g *gen) stopped(r plugin.SpecRun) *BuildHooks {
+	// the build's own stopped task takes no input, so it can't read a candidate's hand-off: the train
+	// counts a stopped candidate's build lost once its beat goes silent
+	if train(r) {
+		return nil
+	}
+
 	st := g.own(r.Name, "")
 	st.Name = "end the run"
 	st.Run = []string{tools + toolPipelinegen, "end", "--run", r.Name}
 
 	if proposed(r) {
-		st.Run = append(st.Run, "--trigger", changeDir, "--fetch", g.set.Resource.Remote)
+		st.Run = append(st.Run, g.changeArgs(r)...)
 	} else {
 		st.Run = append(st.Run, "--trigger", ".")
 	}
@@ -817,17 +890,28 @@ func (g *gen) proposedPlan(r plugin.SpecRun, trigger string, suites []string) Jo
 		Secrets: g.readSecrets(), Caches: map[string]string{planCache: planPath}, Rerun: rerunSafe,
 		Outputs: map[string]string{outPlan: planDir},
 		Shell: lines(
-			pg+" plan --run "+r.Name+" --trigger . --root . --cache "+planPath+" --out "+planDir,
+			pg+" plan --run "+r.Name+" --trigger "+planTrigger(r)+" --root . --cache "+planPath+" --out "+planDir,
 			"cp pipelinegen.yaml "+planDir+"/",
 		),
 	}
 
 	return Job{
 		On: []string{trigger}, Needs: g.set.Planner.Needs,
+		Inputs:  candidateInputs(r, nil),
 		Timeout: duration(g.planMinutes()),
 		Steps:   []Step{{Uses: "git"}, st},
 		Hooks:   g.endsOnFailure(r, ".", suites),
 	}
+}
+
+// planTrigger is the proposed plan's trigger: the change's checkout, or a candidate's hand-off beside
+// the candidate's checkout.
+func planTrigger(r plugin.SpecRun) string {
+	if train(r) {
+		return candidateDir
+	}
+
+	return "."
 }
 
 // write is a pull request's write job, pinned: the plan job's plan written, as the Concourse runner's
@@ -836,17 +920,15 @@ func (g *gen) proposedPlan(r plugin.SpecRun, trigger string, suites []string) Jo
 func (g *gen) write(r plugin.SpecRun, trigger string, deals []Step, suites []string) Job {
 	st := g.own(r.Name, "")
 	st.Name = "write the plan"
-	st.Run = []string{
-		tools + toolPipelinegen, "plan", "--run", r.Name, "--trigger", changeDir, "--fetch", g.set.Resource.Remote,
-		"--from", outPlan, "--gate", handoffDir, "--cache", writeCache,
-	}
+	st.Run = slices.Concat([]string{tools + toolPipelinegen, "plan", "--run", r.Name}, g.changeArgs(r),
+		[]string{"--from", outPlan, "--gate", handoffDir, "--cache", writeCache})
 	st.Trust = trustPinned
 	st.Values = map[string]Value{"handoff": {Type: "list", From: "file", Path: handoffDir + "/gate.json"}}
 	g.withPlans(st)
 
 	return Job{
 		On: []string{trigger}, After: []After{{Job: jobPlan}}, Needs: g.set.Planner.Needs,
-		Inputs:  map[string]Input{outPlan: {Artifact: jobPlan + "/" + outPlan}},
+		Inputs:  candidateInputs(r, map[string]Input{outPlan: {Artifact: jobPlan + "/" + outPlan}}),
 		Timeout: duration(g.planMinutes()),
 		Steps:   append([]Step{st}, deals...),
 		Hooks:   g.endsOnFailure(r, outPlan, suites),
@@ -927,7 +1009,7 @@ func (g *gen) build(r plugin.SpecRun, trigger string) (Job, error) {
 
 	// a pull request's program is built from the commit its run tests, the head merged into its base,
 	// read with the trusted keys as deal reads them
-	if proposed(r) {
+	if proposed(r) && !train(r) {
 		sh = append(sh, tools+toolPipelinegen+" tested --run "+r.Name+" --trigger .")
 		buildTools = []string{toolPipelinegen, toolBazelisk}
 		env = g.trustedEnv()
@@ -992,6 +1074,13 @@ func (g *gen) trigger(r plugin.SpecRun) (string, Trigger, error) {
 		}
 
 		return triggerPull, Trigger{Uses: "change", With: change(t)}, nil
+	case plugin.TriggerTrain:
+		base, err := g.trainBase(r)
+		if err != nil {
+			return "", Trigger{}, err
+		}
+
+		return triggerPull, Trigger{Uses: "change", With: map[string]any{"base": base, "head": candidateHeads, "labels": []string{proposalLabel}}}, nil
 	}
 
 	return "", Trigger{}, fmt.Errorf("%w: run %s: a %s trigger can't run on piperun yet", ErrSpec, r.Name, t.Kind)
@@ -1165,7 +1254,7 @@ func (g *gen) deal(r plugin.SpecRun, suite string, n int) Step {
 	st.Run = []string{tools + toolPipelinegen, "deal", "--run", r.Name, "--suite", suite}
 
 	if proposed(r) {
-		st.Run = append(st.Run, "--trigger", changeDir, "--fetch", g.set.Resource.Remote)
+		st.Run = append(st.Run, g.changeArgs(r)...)
 	} else {
 		st.Run = append(st.Run, "--trigger", ".")
 	}
@@ -1223,15 +1312,22 @@ func (g *gen) batches(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.SpecSu
 	return job, nil
 }
 
-// width is how many batches the suite's matrix runs: the runner config's batches for the suite, else
-// its parallel. piperun's matrix is fixed when the file is written, and the spec doesn't carry the
-// suite's batches, batch_minutes or batch_limit, by which pipelinegen may deal more than parallel.
+// width is how many batches the suite's matrix runs, fixed when the file is written: the runner config's
+// batches for the suite, else the batches the spec says pipelinegen deals it.
 func (g *gen) width(su plugin.SpecSuite) int {
 	if n, ok := g.set.Batches[su.Name]; ok {
 		return n
 	}
 
-	return cmp.Or(su.Parallel, defaultParallel)
+	n := cmp.Or(su.Batches, su.Parallel, defaultParallel)
+
+	// a batch limit deals more batches where the slices' times need them, as many again at most here:
+	// the runner's batches setting says how many a suite really needs
+	if su.BatchLimit > 0 && n <= maxMatrix {
+		n = min(2*n, maxMatrix)
+	}
+
+	return n
 }
 
 // batchIndex is pipelinegen's number of the step's batch, its matrix value, 0 without a matrix. A
@@ -1284,7 +1380,7 @@ func (g *gen) batchStep(r plugin.SpecRun, rs plugin.SpecRunSuite, su plugin.Spec
 
 	// a pull request's batch runs on the commit its run tests, the one deal dealt it for
 	var tested []string
-	if proposed(r) {
+	if proposed(r) && !train(r) {
 		tested = []string{tools + toolPipelinegen + " tested --run " + r.Name + " --trigger . --expect " + dealtInput + "/tested"}
 	}
 
@@ -1437,4 +1533,133 @@ func sortedKeys[V any](m map[string]V) []string {
 	slices.Sort(out)
 
 	return out
+}
+
+// knownSuites refuses a setting by suite that names a suite the config lacks.
+func (g *gen) knownSuites(key string, suites []string) error {
+	slices.Sort(suites)
+
+	var errs []error
+
+	for _, suite := range suites {
+		if _, ok := g.suites[suite]; !ok {
+			errs = append(errs, fmt.Errorf("%w: %s.%s names no suite of the config", ErrSpec, key, suite))
+		}
+	}
+
+	return errors.Join(errs...)
+}
+
+// addTrain adds a train run's own pipeline to f, beside the run's.
+func (g *gen) addTrain(f File, r plugin.SpecRun, names map[string]string) error {
+	name := names[r.Name] + trainSuffix
+	if slices.Contains(slices.Collect(maps.Values(names)), name) {
+		return fmt.Errorf("%w: run %s: its train's pipeline %s would take another run's name", ErrSpec, r.Name, name)
+	}
+
+	tp, err := g.trainPipeline(r, names[r.Name])
+	if err != nil {
+		return err
+	}
+
+	f.Pipelines[name] = tp
+
+	return nil
+}
+
+// trainBase is the branch a train run lands on: the branch of the run it lands for.
+func (g *gen) trainBase(r plugin.SpecRun) (string, error) {
+	if !g.proposesTrains {
+		return "", fmt.Errorf("%w: run %s is a train, whose step proposes its candidates to piperun from pipelinegen %s on: pin it or a later release", ErrSpec, r.Name, minTrainTag)
+	}
+
+	if r.Trigger.Train == nil {
+		return "", fmt.Errorf("%w: run %s is a train that names no run it lands for", ErrSpec, r.Name)
+	}
+
+	for _, o := range g.s.Runs {
+		if o.Name == r.Trigger.Train.Run && o.Trigger.Branch != "" {
+			return o.Trigger.Branch, nil
+		}
+	}
+
+	return "", fmt.Errorf("%w: run %s lands for run %s, which builds no branch", ErrSpec, r.Name, r.Trigger.Train.Run)
+}
+
+// trainPipeline is a train run's own pipeline: every sweep, a trusted build of the branch's tip whose
+// source job hands the tree on and whose pinned train job moves the train with the land token, pushing
+// each candidate's branch and proposing it to the run's pipeline, candidates, with its hand-off. A
+// pinned job has no checkout, so the tree comes as an artifact; the train fetches and pushes on its own.
+func (g *gen) trainPipeline(r plugin.SpecRun, candidates string) (Pipeline, error) {
+	base, err := g.trainBase(r)
+	if err != nil {
+		return Pipeline{}, err
+	}
+
+	every, err := everyMinutes(r.Trigger.SweepEvery)
+	if err != nil {
+		return Pipeline{}, fmt.Errorf("%w: run %s: sweep_every: %w", ErrSpec, r.Name, err)
+	}
+
+	tick := Trigger{Uses: "cron", With: map[string]any{"schedule": every, "branch": base, "always": true}}
+
+	source := Job{
+		On: []string{trainTick}, Needs: g.set.Planner.Needs, Timeout: duration(g.stepMinutes()),
+		Steps: []Step{
+			{Uses: "git"},
+			{
+				Name: "the tree", Image: g.set.Planner.Image, Outputs: map[string]string{sourceTree: sourceTree},
+				Shell: lines("mkdir -p "+sourceTree, "git archive HEAD | tar -x -C "+sourceTree),
+			},
+		},
+	}
+
+	st := g.own(r.Name, "")
+	st.Name = "move the train"
+	st.Run = []string{tools + toolPipelinegen, "train", "--run", r.Name, "--root", trainRoot, "--out", trainOut, "--propose", proposeFile}
+	st.Outputs = map[string]string{trainOut: trainOut}
+	st.Trust = trustPinned
+
+	if land := r.Trigger.Train.LandToken; land != "" && len(g.s.GitHub.Tokens) > 0 {
+		st.Secrets[envLandToken] = land
+		g.secret(land, true)
+	}
+
+	move := Job{
+		On: []string{trainTick}, After: []After{{Job: jobSource}}, Needs: g.set.Planner.Needs,
+		Inputs:   map[string]Input{trainRoot: {Artifact: jobSource + "/" + sourceTree}},
+		Timeout:  duration(g.planMinutes()),
+		Steps:    []Step{st},
+		Trust:    trustPinned,
+		Proposes: []string{candidates},
+	}
+
+	p := Pipeline{Triggers: map[string]Trigger{trainTick: tick}, Jobs: map[string]Job{jobSource: source, jobTrain: move}}
+
+	return p, g.imageNodes(r.Name, &p)
+}
+
+var errPeriod = errors.New("no cron schedule")
+
+// everyMinutes is a sweep's period as a cron schedule of whole minutes: every minute when unset.
+func everyMinutes(every string) (string, error) {
+	if every == "" {
+		return "* * * * *", nil
+	}
+
+	d, err := time.ParseDuration(every)
+	if err != nil || d < time.Minute || d%time.Minute != 0 {
+		return "", fmt.Errorf("%w: %q is no period of whole minutes", errPeriod, every)
+	}
+
+	switch m := int(d / time.Minute); {
+	case m == 1:
+		return "* * * * *", nil
+	case m < 60 && 60%m == 0:
+		return fmt.Sprintf("*/%d * * * *", m), nil
+	case m%60 == 0 && 24%(m/60) == 0:
+		return fmt.Sprintf("0 */%d * * *", m/60), nil
+	default:
+		return "", fmt.Errorf("%w: %q divides no hour or day evenly, as a cron schedule must", errPeriod, every)
+	}
 }

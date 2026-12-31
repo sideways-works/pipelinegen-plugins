@@ -95,6 +95,9 @@ type Job struct {
 	// Trust "pinned" holds the whole job to pinned tools: no checkout, no shell, no cache, only artifacts
 	// as inputs. In a change's build only such a job, or a pinned hook, gets a secret that writes.
 	Trust string `yaml:"trust,omitempty"`
+	// Proposes names the pipelines a pinned job of a trusted build may propose changes to, which its
+	// step writes in $PIPERUN_EMIT/propose.json.
+	Proposes []string `yaml:"proposes,omitempty"`
 	// Image makes the job an image node: no steps, its one value an image of a registry service.
 	Image *ImageNode `yaml:"image,omitempty"`
 }

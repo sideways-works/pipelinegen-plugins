@@ -36,9 +36,9 @@ type Settings struct {
 	// Devices are the devices a suite's step opens without privilege, by suite: /dev/kvm,
 	// /dev/fuse or /dev/net/tun.
 	Devices map[string][]string `json:"devices"`
-	// Batches are how many batches a suite's matrix runs, by suite, 1 to 64, where pipelinegen may deal
-	// it more than its parallel (its batches, batch_minutes or batch_limit): pipelinegen deals the
-	// suite at most that many, and a batch it didn't deal ends at once.
+	// Batches are how many batches a suite's matrix runs, by suite, 1 to 64, in place of the spec's
+	// batches (twice those with a batch_limit): pipelinegen deals the suite at most that many, and a
+	// batch it didn't deal ends at once.
 	Batches map[string]int `json:"batches"`
 	// Include is a piperun.yaml fragment of the repository's, relative to its root, merged into the
 	// file.
